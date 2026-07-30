@@ -18,7 +18,7 @@ struct RootView: View {
 
             if showingLaunchSplash {
                 LaunchSplashView()
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.03)))
+                    .transition(.opacity)
                     .zIndex(10)
             }
         }
@@ -26,9 +26,9 @@ struct RootView: View {
         .environment(\.locale, Locale(identifier: settings.first?.localeCode ?? Locale.current.identifier))
         .task {
             guard showingLaunchSplash else { return }
-            try? await Task.sleep(for: reduceMotion ? .milliseconds(450) : .milliseconds(1_500))
+            try? await Task.sleep(for: reduceMotion ? .milliseconds(350) : .milliseconds(1_000))
             guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .easeInOut(duration: 0.38)) {
+            withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.24)) {
                 showingLaunchSplash = false
             }
         }
@@ -36,6 +36,7 @@ struct RootView: View {
 }
 
 struct MainTabView: View {
+    @StateObject private var router = AppRouter.shared
     @Query private var settings: [UserSettings]
     @Query private var jobs: [Job]
     @Query private var shifts: [Shift]
@@ -71,6 +72,31 @@ struct MainTabView: View {
             }
         }
         .sheet(isPresented: $showingNewShift) { ShiftEditorView() }
+        .sheet(item: $router.shiftConfirmationRoute) { route in
+            if let shift = shifts.first(where: { $0.id == route.shiftID && !$0.isDeleted }) {
+                ShiftEditorView(shift: shift, confirmationMode: true)
+            } else {
+                NavigationStack {
+                    ContentUnavailableView(
+                        "notification.shiftEnd.unavailable",
+                        systemImage: "calendar.badge.exclamationmark"
+                    )
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("common.close") { router.shiftConfirmationRoute = nil }
+                        }
+                    }
+                }
+            }
+        }
+        .onChange(of: router.shiftConfirmationRoute) { _, route in
+            if route != nil { selectedTab = 0 }
+        }
+        .task {
+            guard ProcessInfo.processInfo.environment["UITEST_SHIFT_CONFIRMATION_ROUTE"] == "1",
+                  let shift = shifts.first(where: { !$0.isDeleted }) else { return }
+            router.openShiftConfirmation(shiftID: shift.id)
+        }
         .task(id: widgetSnapshotVersion) {
             WidgetSnapshotService.update(
                 jobs: jobs,

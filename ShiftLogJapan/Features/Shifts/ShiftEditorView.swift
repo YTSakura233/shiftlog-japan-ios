@@ -30,8 +30,10 @@ struct ShiftEditorView: View {
     @Query private var rates: [WageRate]
     @Query private var premiumRules: [PremiumRule]
     @Query private var settings: [UserSettings]
+    @Query private var vacationPeriods: [VacationPeriod]
 
     let shift: Shift?
+    let confirmationMode: Bool
     @State private var jobID: UUID?
     @State private var status: ShiftStatus = .scheduled
     @State private var start: Date
@@ -62,8 +64,9 @@ struct ShiftEditorView: View {
     @State private var scrollRequest = 0
     @AccessibilityFocusState private var errorSummaryFocused: Bool
 
-    init(shift: Shift? = nil, copying: Bool = false, initialDate: Date = Date()) {
+    init(shift: Shift? = nil, copying: Bool = false, initialDate: Date = Date(), confirmationMode: Bool = false) {
         self.shift = copying ? nil : shift
+        self.confirmationMode = confirmationMode && !copying && shift != nil
         let calendar = Calendar.current
         let defaultRange = ShiftDateLinker.defaultRange(for: initialDate, calendar: calendar)
         let defaultStart = defaultRange.start
@@ -78,7 +81,7 @@ struct ShiftEditorView: View {
         if let shift {
             _jobID = State(initialValue: shift.jobID)
             _status = State(initialValue: shift.status)
-            _actualConfirmed = State(initialValue: shift.actualConfirmed)
+            _actualConfirmed = State(initialValue: confirmationMode || shift.actualConfirmed)
             _transportAmount = State(initialValue: NSDecimalNumber(decimal: shift.transportAmount).intValue)
             _bonusAmount = State(initialValue: NSDecimalNumber(decimal: shift.bonusAmount).intValue)
             _deductionAmount = State(initialValue: NSDecimalNumber(decimal: shift.deductionAmount).intValue)
@@ -94,7 +97,7 @@ struct ShiftEditorView: View {
 
     private var editorChrome: some View {
         editorScrollContainer
-            .navigationTitle(shift == nil ? "shift.add" : "shift.edit")
+            .navigationTitle(confirmationMode ? "shift.confirm.title" : (shift == nil ? "shift.add" : "shift.edit"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("common.cancel") { dismiss() } }
@@ -188,6 +191,14 @@ struct ShiftEditorView: View {
     private var editorScrollContainer: some View {
         ScrollViewReader { proxy in
             editorForm(proxy: proxy)
+                .onAppear {
+                    guard confirmationMode else { return }
+                    DispatchQueue.main.async {
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            proxy.scrollTo(FieldID.actual, anchor: .top)
+                        }
+                    }
+                }
                 .onChange(of: scrollRequest) { _, _ in
                     withAnimation { proxy.scrollTo(FieldID.errorSummary, anchor: .top) }
                     errorSummaryFocused = true
@@ -295,9 +306,12 @@ struct ShiftEditorView: View {
     private var actualSection: some View {
         Section("shift.section.actual") {
             Toggle("shift.actual.confirmed", isOn: $actualConfirmed)
+                .accessibilityIdentifier("shift.actual.confirmed")
             if actualConfirmed {
                 DatePicker("shift.actual.start", selection: linkedActualStart)
+                    .accessibilityIdentifier("shift.actual.start")
                 DatePicker("shift.actual.end", selection: $actualEnd)
+                    .accessibilityIdentifier("shift.actual.end")
                 if let issue = issue(for: FieldID.actual) { InlineFieldError(message: issue.message) }
                 breakEditor(
                     drafts: $actualBreakDrafts,
@@ -521,6 +535,9 @@ struct ShiftEditorView: View {
         if let shift {
             scheduledBreakDrafts = breakDrafts(shiftID: shift.id, actual: false)
             actualBreakDrafts = breakDrafts(shiftID: shift.id, actual: true)
+            if confirmationMode, !shift.actualConfirmed, actualBreakDrafts.isEmpty {
+                actualBreakDrafts = scheduledBreakDrafts
+            }
         } else {
             actualStart = start
             actualEnd = end
@@ -610,18 +627,57 @@ struct ShiftEditorView: View {
         }
         guard problems.isEmpty else { present(problems); return }
 
-        if settings.first?.workLimitEnabled == true {
-            let intervals = existingIntervals.filter { $0.id != proposed.id } + [proposed]
-            let value = settings.first!
-            let weekly = WorkLimitEngine.weeklyRisk(containing: start, shifts: intervals, limitMinutes: value.weeklyLimitMinutes, cautionMinutes: value.cautionMinutes, warningMinutes: value.warningMinutes, weekStartDay: value.weekStartDay)
-            let rolling = value.rollingSevenDayCheckEnabled ? WorkLimitEngine.rollingSevenDayRisk(endingAt: start, shifts: intervals, limitMinutes: value.weeklyLimitMinutes, cautionMinutes: value.cautionMinutes, warningMinutes: value.warningMinutes) : weekly
-            let highest = rolling.level > weekly.level || (rolling.level == weekly.level && rolling.minutes > weekly.minutes) ? rolling : weekly
-            if highest.level == .exceeded {
-                riskMessage = String(format: String(localized: "risk.save.message"), DurationFormatter.string(minutes: highest.minutes), DurationFormatter.string(minutes: highest.limitMinutes))
-                return
-            }
+        let intervals = existingIntervals.filter { $0.id != proposed.id } + [proposed]
+        let proposedRange = DateInterval(start: start, end: end)
+        let value = settings.first ?? UserSettings()
+        let standardBreaches = value.workLimitEnabled
+            ? WorkLimitEngine.exceededIntervals(
+                overlapping: proposedRange,
+                shifts: intervals,
+                limitMinutes: value.weeklyLimitMinutes,
+                weekStartDay: value.weekStartDay,
+                includeRollingSevenDays: value.rollingSevenDayCheckEnabled
+            )
+            : []
+        let breaches = WorkLimitEngine.applyingVacationOverrides(
+            to: standardBreaches,
+            overlapping: proposedRange,
+            shifts: intervals,
+            vacations: vacationLimits
+        )
+        if let vacationBreach = breaches
+            .filter({ $0.kind == .vacationRollingSevenDays })
+            .max(by: { $0.exceededMinutes < $1.exceededMinutes }) {
+            riskMessage = String(
+                format: String(localized: "risk.vacation.save.message"),
+                DurationFormatter.string(minutes: vacationBreach.minutes),
+                DurationFormatter.string(minutes: vacationBreach.limitMinutes)
+            )
+            return
+        }
+        if let standardBreach = breaches.max(by: { $0.exceededMinutes < $1.exceededMinutes }) {
+            riskMessage = String(
+                format: String(localized: "risk.save.message"),
+                DurationFormatter.string(minutes: standardBreach.minutes),
+                DurationFormatter.string(minutes: standardBreach.limitMinutes)
+            )
+            return
         }
         requestPersist()
+    }
+
+    private var vacationLimits: [VacationLimitInterval] {
+        let calendar = Calendar.current
+        return vacationPeriods.compactMap { period in
+            let start = calendar.startOfDay(for: period.startDate)
+            let finalDay = calendar.startOfDay(for: period.endDate)
+            guard let end = calendar.date(byAdding: .day, value: 1, to: finalDay), end > start else { return nil }
+            return VacationLimitInterval(
+                id: period.id,
+                interval: DateInterval(start: start, end: end),
+                allowedMinutesPerSevenDays: period.allowedMinutesPerSevenDays
+            )
+        }
     }
 
     private func present(_ newIssues: [FormIssue]) {

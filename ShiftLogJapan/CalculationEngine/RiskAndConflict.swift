@@ -61,11 +61,19 @@ struct WorkRisk: Equatable, Sendable {
     let limitMinutes: Int
     let level: RiskLevel
     var remainingMinutes: Int { max(0, limitMinutes - minutes) }
+    var exceededMinutes: Int { max(0, minutes - limitMinutes) }
 }
 
 enum WorkLimitIntervalKind: Equatable, Sendable {
     case calendarWeek
     case rollingSevenDays
+    case vacationRollingSevenDays
+}
+
+struct VacationLimitInterval: Equatable, Sendable {
+    let id: UUID
+    let interval: DateInterval
+    let allowedMinutesPerSevenDays: Int
 }
 
 struct WorkLimitBreach: Equatable, Sendable {
@@ -73,6 +81,7 @@ struct WorkLimitBreach: Equatable, Sendable {
     let minutes: Int
     let limitMinutes: Int
     let kind: WorkLimitIntervalKind
+    var exceededMinutes: Int { max(0, minutes - limitMinutes) }
 
     func overlaps(_ range: DateInterval) -> Bool {
         interval.start < range.end && interval.end > range.start
@@ -80,6 +89,146 @@ struct WorkLimitBreach: Equatable, Sendable {
 }
 
 enum WorkLimitEngine {
+    static func preferredBreach(containing date: Date, in breaches: [WorkLimitBreach], calendar: Calendar = .current) -> WorkLimitBreach? {
+        guard let day = calendar.dateInterval(of: .day, for: date) else { return nil }
+        let matching = breaches.filter { $0.overlaps(day) }
+        if let vacation = matching
+            .filter({ $0.kind == .vacationRollingSevenDays })
+            .max(by: { $0.exceededMinutes < $1.exceededMinutes }) {
+            return vacation
+        }
+        if let calendarWeek = matching
+            .filter({ $0.kind == .calendarWeek })
+            .max(by: { $0.exceededMinutes < $1.exceededMinutes }) {
+            return calendarWeek
+        }
+        return matching
+            .filter { $0.kind == .rollingSevenDays }
+            .max { $0.exceededMinutes < $1.exceededMinutes }
+    }
+
+    static func vacationRollingSevenDayBreaches(
+        overlapping visibleRange: DateInterval,
+        shifts: [ShiftInterval],
+        vacations: [VacationLimitInterval],
+        calendar: Calendar = .current
+    ) -> [WorkLimitBreach] {
+        guard visibleRange.duration > 0 else { return [] }
+        var result: [WorkLimitBreach] = []
+        for vacation in vacations
+        where vacation.allowedMinutesPerSevenDays >= 0
+            && vacation.interval.start < visibleRange.end
+            && vacation.interval.end > visibleRange.start {
+            let vacationStart = calendar.startOfDay(for: vacation.interval.start)
+            guard
+                let visibleCandidateStart = calendar.date(
+                    byAdding: .day,
+                    value: -6,
+                    to: calendar.startOfDay(for: visibleRange.start)
+                ),
+                let latestVacationStart = calendar.date(byAdding: .day, value: -7, to: vacation.interval.end)
+            else { continue }
+
+            var windowStart = max(vacationStart, visibleCandidateStart)
+            while windowStart <= latestVacationStart && windowStart < visibleRange.end {
+                guard let windowEnd = calendar.date(byAdding: .day, value: 7, to: windowStart) else { break }
+                let window = DateInterval(start: windowStart, end: windowEnd)
+                let minutes = totalMinutes(in: window, shifts: shifts)
+                if minutes > vacation.allowedMinutesPerSevenDays {
+                    result.append(
+                        WorkLimitBreach(
+                            interval: window,
+                            minutes: minutes,
+                            limitMinutes: vacation.allowedMinutesPerSevenDays,
+                            kind: .vacationRollingSevenDays
+                        )
+                    )
+                }
+                guard let next = calendar.date(byAdding: .day, value: 1, to: windowStart), next > windowStart else { break }
+                windowStart = next
+            }
+        }
+        return result
+    }
+
+    static func applyingVacationOverrides(
+        to standardBreaches: [WorkLimitBreach],
+        overlapping visibleRange: DateInterval,
+        shifts: [ShiftInterval],
+        vacations: [VacationLimitInterval],
+        calendar: Calendar = .current
+    ) -> [WorkLimitBreach] {
+        let retainedStandardBreaches = standardBreaches.filter { breach in
+            !vacations.contains { vacation in
+                vacation.interval.start <= breach.interval.start
+                    && vacation.interval.end >= breach.interval.end
+            }
+        }
+        return retainedStandardBreaches + vacationRollingSevenDayBreaches(
+            overlapping: visibleRange,
+            shifts: shifts,
+            vacations: vacations,
+            calendar: calendar
+        )
+    }
+
+    static func vacationRollingSevenDayRisk(
+        containing date: Date,
+        shifts: [ShiftInterval],
+        vacations: [VacationLimitInterval],
+        standardLimitMinutes: Int,
+        standardCautionMinutes: Int,
+        standardWarningMinutes: Int,
+        calendar: Calendar = .current
+    ) -> WorkRisk? {
+        guard let day = calendar.dateInterval(of: .day, for: date) else { return nil }
+        var candidates: [WorkRisk] = []
+
+        for vacation in vacations where vacation.allowedMinutesPerSevenDays >= 0 {
+            let vacationStart = calendar.startOfDay(for: vacation.interval.start)
+            guard
+                vacation.interval.start < day.end,
+                vacation.interval.end > day.start,
+                let earliestContainingStart = calendar.date(byAdding: .day, value: -6, to: day.start),
+                let latestVacationStart = calendar.date(byAdding: .day, value: -7, to: vacation.interval.end)
+            else { continue }
+
+            var windowStart = max(vacationStart, earliestContainingStart)
+            let finalStart = min(day.start, latestVacationStart)
+            while windowStart <= finalStart {
+                guard let windowEnd = calendar.date(byAdding: .day, value: 7, to: windowStart) else { break }
+                let limit = vacation.allowedMinutesPerSevenDays
+                let caution = scaledThreshold(
+                    standardCautionMinutes,
+                    from: standardLimitMinutes,
+                    to: limit
+                )
+                let warning = scaledThreshold(
+                    standardWarningMinutes,
+                    from: standardLimitMinutes,
+                    to: limit
+                )
+                candidates.append(
+                    risk(
+                        minutes: totalMinutes(
+                            in: DateInterval(start: windowStart, end: windowEnd),
+                            shifts: shifts
+                        ),
+                        limit: limit,
+                        caution: caution,
+                        warning: warning
+                    )
+                )
+                guard let next = calendar.date(byAdding: .day, value: 1, to: windowStart), next > windowStart else { break }
+                windowStart = next
+            }
+        }
+
+        return candidates.max {
+            $0.level < $1.level || ($0.level == $1.level && $0.minutes < $1.minutes)
+        }
+    }
+
     static func weeklyRisk(
         containing date: Date, shifts: [ShiftInterval], limitMinutes: Int,
         cautionMinutes: Int, warningMinutes: Int, weekStartDay: Int = 2,
@@ -150,6 +299,11 @@ enum WorkLimitEngine {
 
     private static func totalMinutes(in interval: DateInterval, shifts: [ShiftInterval]) -> Int {
         shifts.reduce(0) { $0 + $1.effectiveMinutes(overlapping: interval) }
+    }
+
+    private static func scaledThreshold(_ threshold: Int, from standardLimit: Int, to newLimit: Int) -> Int {
+        guard standardLimit > 0 else { return newLimit }
+        return min(newLimit, max(0, Int((Double(threshold) * Double(newLimit) / Double(standardLimit)).rounded())))
     }
 
     private static func risk(minutes: Int, limit: Int, caution: Int, warning: Int) -> WorkRisk {

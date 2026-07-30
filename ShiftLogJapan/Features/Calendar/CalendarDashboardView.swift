@@ -24,6 +24,7 @@ struct CalendarDashboardView: View {
     @Query private var jobs: [Job]
     @Query private var breaks: [ShiftBreak]
     @Query private var settings: [UserSettings]
+    @Query private var vacationPeriods: [VacationPeriod]
     @State private var selectedDate = Date()
     @State private var display: CalendarDisplay = .month
     @State private var editingShift: Shift?
@@ -41,7 +42,7 @@ struct CalendarDashboardView: View {
                         ForEach(CalendarDisplay.allCases) { Text($0.localizedTitle(locale: locale)).tag($0) }
                     }.pickerStyle(.segmented)
                     periodHeader
-                    if !breaches.isEmpty { exceededRangeLegend }
+                    if !breaches.isEmpty { exceededRangeLegend(breaches) }
                     switch display {
                     case .month:
                         MonthGridView(month: selectedDate, shifts: activeShifts, jobs: jobs, breaches: breaches, selectedDate: $selectedDate) { date in
@@ -111,11 +112,19 @@ struct CalendarDashboardView: View {
     }
 
     private func weekView(breaches: [WorkLimitBreach]) -> some View {
-        let interval = Calendar.current.dateInterval(of: .weekOfYear, for: selectedDate)!
+        let interval = workWeekCalendar.dateInterval(of: .weekOfYear, for: selectedDate)!
         let weekShifts = activeShifts.filter { $0.scheduledStart < interval.end && $0.scheduledEnd > interval.start }
         return VStack(spacing: 10) {
-            let currentRisk = risk(containing: selectedDate)
-            HStack { metric("summary.scheduled", DurationFormatter.string(minutes: currentRisk.minutes)); metric("summary.remaining", DurationFormatter.string(minutes: currentRisk.remainingMinutes), color: riskColor(currentRisk.level)) }.appCard()
+            let currentRisk = weeklyRisk(containing: selectedDate)
+            HStack {
+                metric("summary.scheduled", DurationFormatter.string(minutes: currentRisk.minutes))
+                metric(
+                    currentRisk.level == .exceeded ? "summary.exceeded" : "summary.remaining",
+                    DurationFormatter.string(minutes: currentRisk.level == .exceeded ? currentRisk.exceededMinutes : currentRisk.remainingMinutes),
+                    color: riskColor(currentRisk.level)
+                )
+            }
+            .appCard()
             ForEach(0..<7, id: \.self) { offset in
                 let date = Calendar.current.date(byAdding: .day, value: offset, to: interval.start)!
                 daySection(date, shifts: weekShifts.filter { Calendar.current.isDate($0.scheduledStart, inSameDayAs: date) }, isExceeded: isExceeded(date, in: breaches))
@@ -164,11 +173,48 @@ struct CalendarDashboardView: View {
     private func risk(containing date: Date) -> WorkRisk {
         let value = settings.first ?? UserSettings()
         let intervals = activeShifts.map(interval(for:))
-        let weekly = WorkLimitEngine.weeklyRisk(containing: date, shifts: intervals, limitMinutes: value.weeklyLimitMinutes, cautionMinutes: value.cautionMinutes, warningMinutes: value.warningMinutes, weekStartDay: value.weekStartDay)
+        if let vacationRisk = WorkLimitEngine.vacationRollingSevenDayRisk(
+            containing: date,
+            shifts: intervals,
+            vacations: vacationLimits,
+            standardLimitMinutes: value.weeklyLimitMinutes,
+            standardCautionMinutes: value.cautionMinutes,
+            standardWarningMinutes: value.warningMinutes
+        ) {
+            return vacationRisk
+        }
+        let weekly = weeklyRisk(containing: date)
         guard value.workLimitEnabled else { return WorkRisk(minutes: weekly.minutes, limitMinutes: weekly.limitMinutes, level: .safe) }
         guard value.rollingSevenDayCheckEnabled else { return weekly }
         let rolling = WorkLimitEngine.rollingSevenDayRisk(endingAt: date, shifts: intervals, limitMinutes: value.weeklyLimitMinutes, cautionMinutes: value.cautionMinutes, warningMinutes: value.warningMinutes)
         return rolling.level > weekly.level || (rolling.level == weekly.level && rolling.minutes > weekly.minutes) ? rolling : weekly
+    }
+
+    private func weeklyRisk(containing date: Date) -> WorkRisk {
+        let value = settings.first ?? UserSettings()
+        let intervals = activeShifts.map(interval(for:))
+        if let vacationRisk = WorkLimitEngine.vacationRollingSevenDayRisk(
+            containing: date,
+            shifts: intervals,
+            vacations: vacationLimits,
+            standardLimitMinutes: value.weeklyLimitMinutes,
+            standardCautionMinutes: value.cautionMinutes,
+            standardWarningMinutes: value.warningMinutes
+        ) {
+            return vacationRisk
+        }
+        let risk = WorkLimitEngine.weeklyRisk(
+            containing: date,
+            shifts: intervals,
+            limitMinutes: value.weeklyLimitMinutes,
+            cautionMinutes: value.cautionMinutes,
+            warningMinutes: value.warningMinutes,
+            weekStartDay: value.weekStartDay
+        )
+        guard value.workLimitEnabled else {
+            return WorkRisk(minutes: risk.minutes, limitMinutes: risk.limitMinutes, level: .safe)
+        }
+        return risk
     }
 
     private func riskText(_ risk: WorkRisk) -> LocalizedStringKey {
@@ -181,13 +227,21 @@ struct CalendarDashboardView: View {
 
     private var workLimitBreaches: [WorkLimitBreach] {
         let value = settings.first ?? UserSettings()
-        guard value.workLimitEnabled else { return [] }
-        return WorkLimitEngine.exceededIntervals(
+        let intervals = activeShifts.map(interval(for:))
+        let standardBreaches = value.workLimitEnabled
+            ? WorkLimitEngine.exceededIntervals(
+                overlapping: visibleRange,
+                shifts: intervals,
+                limitMinutes: value.weeklyLimitMinutes,
+                weekStartDay: value.weekStartDay,
+                includeRollingSevenDays: value.rollingSevenDayCheckEnabled
+            )
+            : []
+        return WorkLimitEngine.applyingVacationOverrides(
+            to: standardBreaches,
             overlapping: visibleRange,
-            shifts: activeShifts.map(interval(for:)),
-            limitMinutes: value.weeklyLimitMinutes,
-            weekStartDay: value.weekStartDay,
-            includeRollingSevenDays: value.rollingSevenDayCheckEnabled
+            shifts: intervals,
+            vacations: vacationLimits
         )
     }
 
@@ -199,7 +253,7 @@ struct CalendarDashboardView: View {
         case .month:
             return calendar.monthGridInterval(containing: selectedDate)
         case .week:
-            return calendar.dateInterval(of: .weekOfYear, for: selectedDate)!
+            return workWeekCalendar.dateInterval(of: .weekOfYear, for: selectedDate)!
         case .day:
             return calendar.dateInterval(of: .day, for: selectedDate)!
         }
@@ -210,18 +264,95 @@ struct CalendarDashboardView: View {
         return breaches.contains { $0.overlaps(day) }
     }
 
-    private var exceededRangeLegend: some View {
-        HStack(spacing: 7) {
-            Capsule()
-                .fill(Color.orange.opacity(0.28))
-                .frame(width: 18, height: 4)
-            Text("calendar.limit.exceeded.legend")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
+    private func exceededRangeLegend(_ breaches: [WorkLimitBreach]) -> some View {
+        let summaries = representativeBreaches(from: breaches)
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 7) {
+                Capsule()
+                    .fill(Color.orange.opacity(0.28))
+                    .frame(width: 18, height: 4)
+                Text("calendar.limit.exceeded.legend")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+            ForEach(Array(summaries.enumerated()), id: \.offset) { _, breach in
+                HStack(spacing: 8) {
+                    Text("\(breachKindText(breach.kind)) \(PeriodHeadingFormatter.range(breach.interval, locale: locale, calendar: workWeekCalendar))")
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(exceededAmountText(breach.exceededMinutes))
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("calendar.limit.exceeded.amount")
+                }
+                .font(.caption)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("calendar.limit.exceeded.legend")
+    }
+
+    private func exceededAmountText(_ minutes: Int) -> String {
+        let format = AppLocalization.string("calendar.limit.exceeded.amount", defaultValue: "Over %@", locale: locale)
+        return String(format: format, locale: locale, arguments: [DurationFormatter.string(minutes: minutes)])
+    }
+
+    private func breachKindText(_ kind: WorkLimitIntervalKind) -> String {
+        switch kind {
+        case .calendarWeek:
+            AppLocalization.string("calendar.limit.kind.week", defaultValue: "Week", locale: locale)
+        case .rollingSevenDays:
+            AppLocalization.string("calendar.limit.kind.rolling", defaultValue: "Rolling 7 days", locale: locale)
+        case .vacationRollingSevenDays:
+            AppLocalization.string("calendar.limit.kind.vacation", defaultValue: "Vacation · rolling 7 days", locale: locale)
+        }
+    }
+
+    private func representativeBreaches(from breaches: [WorkLimitBreach]) -> [WorkLimitBreach] {
+        var summaries = breaches.filter { $0.kind == .calendarWeek }
+
+        for kind in [WorkLimitIntervalKind.rollingSevenDays, .vacationRollingSevenDays] {
+            var group: [WorkLimitBreach] = []
+            let rolling = breaches.filter { $0.kind == kind }.sorted { $0.interval.start < $1.interval.start }
+
+            func appendRepresentative() {
+                if let representative = group.max(by: { $0.exceededMinutes < $1.exceededMinutes }) {
+                    summaries.append(representative)
+                }
+            }
+
+            for breach in rolling {
+                if let last = group.last, breach.interval.start < last.interval.end {
+                    group.append(breach)
+                } else {
+                    appendRepresentative()
+                    group = [breach]
+                }
+            }
+            appendRepresentative()
+        }
+        return summaries.sorted { $0.interval.start < $1.interval.start }
+    }
+
+    private var vacationLimits: [VacationLimitInterval] {
+        let calendar = Calendar.current
+        return vacationPeriods.compactMap { period in
+            let start = calendar.startOfDay(for: period.startDate)
+            let endDay = calendar.startOfDay(for: period.endDate)
+            guard let end = calendar.date(byAdding: .day, value: 1, to: endDay), end > start else { return nil }
+            return VacationLimitInterval(
+                id: period.id,
+                interval: DateInterval(start: start, end: end),
+                allowedMinutesPerSevenDays: period.allowedMinutesPerSevenDays
+            )
+        }
+    }
+
+    private var workWeekCalendar: Calendar {
+        var calendar = Calendar.current
+        calendar.firstWeekday = settings.first?.weekStartDay ?? 2
+        return calendar
     }
 
     private func job(_ id: UUID) -> Job? { jobs.first { $0.id == id } }
@@ -234,8 +365,9 @@ struct CalendarDashboardView: View {
         case .week:
             PeriodHeadingFormatter.week(
                 containing: selectedDate,
-                interval: Calendar.current.dateInterval(of: .weekOfYear, for: selectedDate)!,
-                locale: locale
+                interval: workWeekCalendar.dateInterval(of: .weekOfYear, for: selectedDate)!,
+                locale: locale,
+                calendar: workWeekCalendar
             )
         case .day:
             PeriodHeadingFormatter.day(selectedDate, locale: locale)
@@ -258,6 +390,7 @@ struct CalendarDashboardView: View {
 }
 
 struct MonthGridView: View {
+    @Environment(\.locale) private var locale
     let month: Date
     let shifts: [Shift]
     let jobs: [Job]
@@ -278,14 +411,19 @@ struct MonthGridView: View {
                 let isCurrentMonth = calendar.isDate(date, equalTo: monthStart, toGranularity: .month)
                 let dayInterval = calendar.dateInterval(of: .day, for: date)!
                 let isExceeded = breaches.contains { $0.overlaps(dayInterval) }
+                let preferredBreach = WorkLimitEngine.preferredBreach(containing: date, in: breaches, calendar: calendar)
                 Button { selectedDate = date; onSelect(date) } label: {
-                    VStack(spacing: 5) {
+                    VStack(spacing: 3) {
                         Text("\(calendar.component(.day, from: date))").font(.subheadline.bold())
                         HStack(spacing: 2) {
                             ForEach(dayShifts.prefix(3)) { shift in Circle().fill(Color(hex: jobs.first { $0.id == shift.jobID }?.colorHex ?? "999999")).frame(width: 6, height: 6) }
                         }
                         Text(dayShifts.isEmpty ? " " : DurationFormatter.string(minutes: dayShifts.reduce(0) { $0 + Int($1.scheduledEnd.timeIntervalSince($1.scheduledStart) / 60) }))
                             .font(.system(size: 8)).lineLimit(1)
+                        Text(preferredBreach.map { exceededAmountText($0.exceededMinutes) } ?? " ")
+                            .font(.system(size: 8, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Color.orange.opacity(0.9))
+                            .lineLimit(1)
                     }
                     .opacity(isCurrentMonth ? 1 : 0.45)
                     .frame(maxWidth: .infinity, minHeight: 62)
@@ -299,22 +437,35 @@ struct MonthGridView: View {
                                         .fill(Color.orange.opacity(0.07))
                                 }
                             }
-                            .overlay(alignment: .bottom) {
-                                if isExceeded {
-                                    Capsule()
-                                        .fill(Color.orange.opacity(0.3))
-                                        .frame(height: 2)
-                                        .padding(.horizontal, 8)
-                                        .padding(.bottom, 4)
-                                }
-                            }
                     }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(date.formatted(date: .long, time: .omitted)), \(String(format: String(localized: "calendar.shift.count"), dayShifts.count))\(isExceeded ? ", \(String(localized: "calendar.limit.exceeded.accessibility"))" : "")")
+                .accessibilityLabel(accessibilityLabel(for: date, shiftCount: dayShifts.count, breach: preferredBreach, isExceeded: isExceeded))
                 .accessibilityIdentifier("calendar.day.\(date.formatted(.iso8601.year().month().day()))")
             }
         }
+    }
+
+    private func exceededAmountText(_ minutes: Int) -> String {
+        let format = AppLocalization.string("calendar.limit.exceeded.amount.short", defaultValue: "+%@", locale: locale)
+        return String(format: format, locale: locale, arguments: [DurationFormatter.string(minutes: minutes)])
+    }
+
+    private func accessibilityLabel(for date: Date, shiftCount: Int, breach: WorkLimitBreach?, isExceeded: Bool) -> String {
+        let dateText = date.formatted(.dateTime.year().month(.wide).day().locale(locale))
+        let shiftCountFormat = AppLocalization.string("calendar.shift.count", defaultValue: "%d shifts", locale: locale)
+        var label = "\(dateText), \(String(format: shiftCountFormat, locale: locale, arguments: [shiftCount]))"
+        if let breach {
+            let format = AppLocalization.string(
+                "calendar.limit.exceeded.accessibility.amount",
+                defaultValue: "This date is within a period above your hour setting by %@",
+                locale: locale
+            )
+            label += ", \(String(format: format, locale: locale, arguments: [DurationFormatter.string(minutes: breach.exceededMinutes)]))"
+        } else if isExceeded {
+            label += ", \(AppLocalization.string("calendar.limit.exceeded.accessibility", defaultValue: "This date is within a period above your hour setting", locale: locale))"
+        }
+        return label
     }
 }
 
@@ -379,14 +530,24 @@ struct ShiftRow: View {
 
 struct DayDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @Query(sort: \Shift.scheduledStart) private var allShifts: [Shift]
     @Query private var jobs: [Job]
     @Query private var breaks: [ShiftBreak]
     @Query private var rates: [WageRate]
     @Query private var premiumRules: [PremiumRule]
+    @Query private var settings: [UserSettings]
+    @Query private var vacationPeriods: [VacationPeriod]
     let date: Date
     @State private var showingNewShift = false
     @State private var editingShift: Shift?
+
+    private struct ExceededPeriodSummary {
+        let interval: DateInterval
+        let workedMinutes: Int
+        let exceededMinutes: Int
+        let kind: WorkLimitIntervalKind
+    }
 
     private var dayShifts: [Shift] {
         allShifts.filter { !$0.isDeleted && Calendar.current.isDate($0.scheduledStart, inSameDayAs: date) }
@@ -419,6 +580,47 @@ struct DayDetailView: View {
         }
     }
 
+    private var exceededPeriodSummary: ExceededPeriodSummary? {
+        let value = settings.first ?? UserSettings()
+        let intervals = allShifts
+            .filter { !$0.isDeleted && $0.status != .cancelled }
+            .map { shift in
+                let scheduledBreaks = breaks.filter { $0.shiftID == shift.id && !$0.isActual }
+                return ShiftInterval(
+                    id: shift.id,
+                    jobID: shift.jobID,
+                    start: shift.scheduledStart,
+                    end: shift.scheduledEnd,
+                    breakMinutes: scheduledBreaks.reduce(0) { $0 + max(0, Int($1.end.timeIntervalSince($1.start) / 60)) },
+                    breaks: scheduledBreaks.map { BreakInterval(start: $0.start, end: $0.end) },
+                    isCancelled: false
+                )
+            }
+        guard let day = Calendar.current.dateInterval(of: .day, for: date) else { return nil }
+        let standardBreaches = value.workLimitEnabled
+            ? WorkLimitEngine.exceededIntervals(
+                overlapping: day,
+                shifts: intervals,
+                limitMinutes: value.weeklyLimitMinutes,
+                weekStartDay: value.weekStartDay,
+                includeRollingSevenDays: value.rollingSevenDayCheckEnabled
+            )
+            : []
+        let breaches = WorkLimitEngine.applyingVacationOverrides(
+            to: standardBreaches,
+            overlapping: day,
+            shifts: intervals,
+            vacations: vacationLimits
+        )
+        guard let breach = WorkLimitEngine.preferredBreach(containing: date, in: breaches) else { return nil }
+        return ExceededPeriodSummary(
+            interval: breach.interval,
+            workedMinutes: breach.minutes,
+            exceededMinutes: breach.exceededMinutes,
+            kind: breach.kind
+        )
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -432,6 +634,29 @@ struct DayDetailView: View {
                         }
                     }
                     .accessibilityIdentifier("calendar.day.detail")
+                }
+                if let period = exceededPeriodSummary {
+                    Section {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Label(LocalizedStringKey(limitTitleKey(period.kind)), systemImage: "clock.badge.exclamationmark")
+                                .font(.headline)
+                                .foregroundStyle(.orange)
+                                .accessibilityIdentifier("calendar.week.limit.detail")
+                            Text(PeriodHeadingFormatter.range(period.interval, locale: locale, calendar: workWeekCalendar))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("calendar.week.limit.range")
+                            HStack(spacing: 24) {
+                                weekMetric(
+                                    limitWorkedKey(period.kind),
+                                    minutes: period.workedMinutes,
+                                    identifier: "calendar.week.limit.worked"
+                                )
+                                weekMetric("calendar.limit.week.exceeded", minutes: period.exceededMinutes, identifier: "calendar.week.limit.exceeded", color: .orange)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
                 }
                 Section("calendar.day.shifts") {
                     if dayShifts.isEmpty {
@@ -459,6 +684,55 @@ struct DayDetailView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("common.close") { dismiss() } } }
             .sheet(isPresented: $showingNewShift) { ShiftEditorView(initialDate: date) }
             .sheet(item: $editingShift) { ShiftEditorView(shift: $0) }
+        }
+    }
+
+    private func weekMetric(_ key: String, minutes: Int, identifier: String, color: Color = .primary) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(LocalizedStringKey(key))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(DurationFormatter.string(minutes: minutes))
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(color)
+                .accessibilityIdentifier(identifier)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var workWeekCalendar: Calendar {
+        var calendar = Calendar.current
+        calendar.firstWeekday = settings.first?.weekStartDay ?? 2
+        return calendar
+    }
+
+    private func limitTitleKey(_ kind: WorkLimitIntervalKind) -> String {
+        switch kind {
+        case .calendarWeek: "calendar.limit.week.title"
+        case .rollingSevenDays: "calendar.limit.rolling.title"
+        case .vacationRollingSevenDays: "calendar.limit.vacation.title"
+        }
+    }
+
+    private func limitWorkedKey(_ kind: WorkLimitIntervalKind) -> String {
+        switch kind {
+        case .calendarWeek: "calendar.limit.week.worked"
+        case .rollingSevenDays: "calendar.limit.rolling.worked"
+        case .vacationRollingSevenDays: "calendar.limit.vacation.worked"
+        }
+    }
+
+    private var vacationLimits: [VacationLimitInterval] {
+        let calendar = Calendar.current
+        return vacationPeriods.compactMap { period in
+            let start = calendar.startOfDay(for: period.startDate)
+            let endDay = calendar.startOfDay(for: period.endDate)
+            guard let end = calendar.date(byAdding: .day, value: 1, to: endDay), end > start else { return nil }
+            return VacationLimitInterval(
+                id: period.id,
+                interval: DateInterval(start: start, end: end),
+                allowedMinutesPerSevenDays: period.allowedMinutesPerSevenDays
+            )
         }
     }
 }

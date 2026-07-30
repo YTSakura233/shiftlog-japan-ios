@@ -1,5 +1,6 @@
 import XCTest
 import PDFKit
+import Foundation
 @testable import ShiftLogJapan
 
 final class CalculationEngineTests: XCTestCase {
@@ -72,7 +73,195 @@ final class CalculationEngineTests: XCTestCase {
         let shifts = (0..<6).map { index in ShiftInterval(id: UUID(), jobID: UUID(), start: calendar.date(byAdding: .day, value: index, to: date(9))!, end: calendar.date(byAdding: .day, value: index, to: date(14))!, breakMinutes: 0, isCancelled: false) }
         let risk = WorkLimitEngine.weeklyRisk(containing: date(12), shifts: shifts, limitMinutes: 1_680, cautionMinutes: 1_440, warningMinutes: 1_560, weekStartDay: 2, calendar: calendar)
         XCTAssertEqual(risk.minutes, 1_800)
+        XCTAssertEqual(risk.exceededMinutes, 120)
+        XCTAssertEqual(risk.remainingMinutes, 0)
         XCTAssertEqual(risk.level, .exceeded)
+    }
+
+    func testVacationRollingSevenDayLimitClipsOvernightWorkAndBreaks() throws {
+        let jobID = UUID()
+        let shift = ShiftInterval(
+            id: UUID(),
+            jobID: jobID,
+            start: date(2026, 7, 14, 23),
+            end: date(2026, 7, 15, 3),
+            breakMinutes: 30,
+            breaks: [
+                BreakInterval(
+                    start: date(2026, 7, 15, 0, 30),
+                    end: date(2026, 7, 15, 1)
+                )
+            ],
+            isCancelled: false
+        )
+        let vacation = VacationLimitInterval(
+            id: UUID(),
+            interval: DateInterval(
+                start: date(2026, 7, 15, 0),
+                end: date(2026, 7, 22, 0)
+            ),
+            allowedMinutesPerSevenDays: 120
+        )
+        let visibleDay = try XCTUnwrap(calendar.dateInterval(of: .day, for: date(2026, 7, 15, 12)))
+
+        let breach = try XCTUnwrap(
+            WorkLimitEngine.vacationRollingSevenDayBreaches(
+                overlapping: visibleDay,
+                shifts: [shift],
+                vacations: [vacation],
+                calendar: calendar
+            ).first
+        )
+
+        XCTAssertEqual(breach.kind, .vacationRollingSevenDays)
+        XCTAssertEqual(breach.interval.start, date(2026, 7, 15, 0))
+        XCTAssertEqual(breach.interval.end, date(2026, 7, 22, 0))
+        XCTAssertEqual(breach.minutes, 150)
+        XCTAssertEqual(breach.limitMinutes, 120)
+        XCTAssertEqual(breach.exceededMinutes, 30)
+    }
+
+    func testVacationRollingSevenDaysTakesPriorityWhenItOverlapsAWeeklyBreach() {
+        let selectedDate = date(2026, 7, 15, 12)
+        let week = WorkLimitBreach(
+            interval: DateInterval(start: date(2026, 7, 13, 0), end: date(2026, 7, 20, 0)),
+            minutes: 1_800,
+            limitMinutes: 1_680,
+            kind: .calendarWeek
+        )
+        let vacation = WorkLimitBreach(
+            interval: DateInterval(start: date(2026, 7, 15, 0), end: date(2026, 7, 22, 0)),
+            minutes: 300,
+            limitMinutes: 240,
+            kind: .vacationRollingSevenDays
+        )
+
+        XCTAssertEqual(
+            WorkLimitEngine.preferredBreach(containing: selectedDate, in: [week, vacation], calendar: calendar),
+            vacation
+        )
+    }
+
+    func testVacationRollingSevenDaysCanDisallowWorkEntirely() throws {
+        let shift = ShiftInterval(
+            id: UUID(),
+            jobID: UUID(),
+            start: date(2026, 7, 15, 9),
+            end: date(2026, 7, 15, 10),
+            breakMinutes: 0,
+            isCancelled: false
+        )
+        let vacationStart = try XCTUnwrap(calendar.dateInterval(of: .day, for: shift.start)?.start)
+        let vacationEnd = try XCTUnwrap(calendar.date(byAdding: .day, value: 7, to: vacationStart))
+        let vacation = VacationLimitInterval(
+            id: UUID(),
+            interval: DateInterval(start: vacationStart, end: vacationEnd),
+            allowedMinutesPerSevenDays: 0
+        )
+
+        let breach = try XCTUnwrap(
+            WorkLimitEngine.vacationRollingSevenDayBreaches(
+                overlapping: DateInterval(start: vacationStart, end: vacationEnd),
+                shifts: [shift],
+                vacations: [vacation],
+                calendar: calendar
+            ).first
+        )
+        XCTAssertEqual(breach.minutes, 60)
+        XCTAssertEqual(breach.limitMinutes, 0)
+        XCTAssertEqual(breach.exceededMinutes, 60)
+    }
+
+    func testVacationRollingSevenDayLimitReplacesStandardLimitForCoveredWindow() {
+        let interval = DateInterval(start: date(2026, 7, 13, 0), end: date(2026, 7, 20, 0))
+        let vacation = VacationLimitInterval(
+            id: UUID(),
+            interval: interval,
+            allowedMinutesPerSevenDays: 2_400
+        )
+        let standard = WorkLimitBreach(
+            interval: interval,
+            minutes: 1_800,
+            limitMinutes: 1_680,
+            kind: .calendarWeek
+        )
+
+        let result = WorkLimitEngine.applyingVacationOverrides(
+            to: [standard],
+            overlapping: interval,
+            shifts: [],
+            vacations: [vacation],
+            calendar: calendar
+        )
+
+        XCTAssertTrue(result.isEmpty)
+    }
+
+    func testVacationRollingSevenDayRiskUsesVacationLimitInsteadOfStandardLimit() throws {
+        let vacationStart = date(2026, 7, 13, 0)
+        let vacationEnd = date(2026, 7, 20, 0)
+        let shifts = (0..<7).map { offset in
+            ShiftInterval(
+                id: UUID(),
+                jobID: UUID(),
+                start: calendar.date(byAdding: .day, value: offset, to: date(2026, 7, 13, 9))!,
+                end: calendar.date(byAdding: .day, value: offset, to: date(2026, 7, 13, 14))!,
+                breakMinutes: 0,
+                isCancelled: false
+            )
+        }
+        let vacation = VacationLimitInterval(
+            id: UUID(),
+            interval: DateInterval(start: vacationStart, end: vacationEnd),
+            allowedMinutesPerSevenDays: 2_400
+        )
+
+        let risk = try XCTUnwrap(
+            WorkLimitEngine.vacationRollingSevenDayRisk(
+                containing: date(2026, 7, 15, 12),
+                shifts: shifts,
+                vacations: [vacation],
+                standardLimitMinutes: 1_680,
+                standardCautionMinutes: 1_440,
+                standardWarningMinutes: 1_560,
+                calendar: calendar
+            )
+        )
+
+        XCTAssertEqual(risk.minutes, 2_100)
+        XCTAssertEqual(risk.limitMinutes, 2_400)
+        XCTAssertNotEqual(risk.level, .exceeded)
+    }
+
+    func testShiftEndNotificationRouteRequiresAValidShiftID() {
+        let shiftID = UUID()
+        XCTAssertEqual(
+            NotificationRouteParser.shiftConfirmationID(from: [
+                NotificationRouteParser.routeKey: NotificationRouteParser.shiftEndConfirmation,
+                NotificationRouteParser.shiftIDKey: shiftID.uuidString
+            ]),
+            shiftID
+        )
+        XCTAssertNil(NotificationRouteParser.shiftConfirmationID(from: [
+            NotificationRouteParser.routeKey: NotificationRouteParser.shiftEndConfirmation,
+            NotificationRouteParser.shiftIDKey: "not-a-uuid"
+        ]))
+        XCTAssertNil(NotificationRouteParser.shiftConfirmationID(from: [
+            NotificationRouteParser.shiftIDKey: shiftID.uuidString
+        ]))
+        XCTAssertEqual(
+            NotificationRouteParser.shiftConfirmationID(
+                from: [:],
+                requestIdentifier: "shift.end.\(shiftID.uuidString)"
+            ),
+            shiftID
+        )
+        XCTAssertNil(
+            NotificationRouteParser.shiftConfirmationID(
+                from: [:],
+                requestIdentifier: "shift.start.\(shiftID.uuidString)"
+            )
+        )
     }
 
     func testExceededIntervalsReturnsTheWholeConfiguredWeek() {
@@ -101,6 +290,7 @@ final class CalculationEngineTests: XCTestCase {
         XCTAssertEqual(breach?.interval.start, date(2026, 7, 13, 0))
         XCTAssertEqual(breach?.interval.end, date(2026, 7, 20, 0))
         XCTAssertEqual(breach?.minutes, 1_800)
+        XCTAssertEqual(breach?.exceededMinutes, 120)
     }
 
     func testExceededIntervalsIncludesTheEntireRollingSevenDayWindow() {
@@ -169,6 +359,80 @@ final class CalculationEngineTests: XCTestCase {
         XCTAssertFalse(breach.overlaps(DateInterval(start: date(2026, 7, 20, 0), end: date(2026, 7, 21, 0))))
     }
 
+    func testPreferredBreachUsesRollingSevenDaysWhenCalendarWeekIsNotExceeded() {
+        let selectedDate = date(2026, 7, 8, 12)
+        let rolling = WorkLimitBreach(
+            interval: DateInterval(start: date(2026, 7, 5, 0), end: date(2026, 7, 12, 0)),
+            minutes: 1_800,
+            limitMinutes: 1_680,
+            kind: .rollingSevenDays
+        )
+
+        XCTAssertEqual(
+            WorkLimitEngine.preferredBreach(containing: selectedDate, in: [rolling], calendar: calendar),
+            rolling
+        )
+    }
+
+    func testRollingSevenDayBreachIsAvailableFromEveryDateInTheExceededInterval() {
+        let jobID = UUID()
+        let shifts = [
+            (5, 8, 13),
+            (7, 9, 14),
+            (7, 17, 22),
+            (8, 17, 22),
+            (10, 17, 22),
+            (11, 17, 22)
+        ].map { day, startHour, endHour in
+            ShiftInterval(
+                id: UUID(),
+                jobID: jobID,
+                start: date(2026, 7, day, startHour),
+                end: date(2026, 7, day, endHour),
+                breakMinutes: 0,
+                isCancelled: false
+            )
+        }
+
+        for day in 5...11 {
+            let selectedDate = date(2026, 7, day, 12)
+            let visibleDay = calendar.dateInterval(of: .day, for: selectedDate)!
+            let breaches = WorkLimitEngine.exceededIntervals(
+                overlapping: visibleDay,
+                shifts: shifts,
+                limitMinutes: 1_680,
+                weekStartDay: 2,
+                includeRollingSevenDays: true,
+                calendar: calendar
+            )
+            let breach = WorkLimitEngine.preferredBreach(containing: selectedDate, in: breaches, calendar: calendar)
+            XCTAssertEqual(breach?.kind, .rollingSevenDays)
+            XCTAssertEqual(breach?.minutes, 1_800)
+            XCTAssertEqual(breach?.exceededMinutes, 120)
+        }
+    }
+
+    func testPreferredBreachKeepsConfiguredWeekWhenBothKindsOverlap() {
+        let selectedDate = date(2026, 7, 15, 12)
+        let calendarWeek = WorkLimitBreach(
+            interval: DateInterval(start: date(2026, 7, 13, 0), end: date(2026, 7, 20, 0)),
+            minutes: 1_740,
+            limitMinutes: 1_680,
+            kind: .calendarWeek
+        )
+        let rolling = WorkLimitBreach(
+            interval: DateInterval(start: date(2026, 7, 10, 0), end: date(2026, 7, 17, 0)),
+            minutes: 1_920,
+            limitMinutes: 1_680,
+            kind: .rollingSevenDays
+        )
+
+        XCTAssertEqual(
+            WorkLimitEngine.preferredBreach(containing: selectedDate, in: [rolling, calendarWeek], calendar: calendar),
+            calendarWeek
+        )
+    }
+
     func testOvernightShiftIsClippedAtWeekBoundary() {
         let start = date(2026, 7, 12, 23)
         let end = date(2026, 7, 13, 2)
@@ -217,7 +481,7 @@ final class CalculationEngineTests: XCTestCase {
         XCTAssertEqual(RecurrenceSeriesEngine.targetIDs(occurrences: occurrences, anchorID: anchor.id, scope: .entireSeries), [first.id, anchor.id, last.id])
     }
 
-    func testBackupVersionThreeRoundTripsAndVersionOneStillDecodes() throws {
+    func testBackupVersionFourRoundTripsAndVersionOneStillDecodes() throws {
         let job = Job(displayName: "Legacy Job", hourlyAmount: 1_200)
         job.payPeriodKindRaw = PayPeriodKind.biweekly.rawValue
         job.payPeriodAnchor = date(2026, 7, 6, 0)
@@ -226,17 +490,42 @@ final class CalculationEngineTests: XCTestCase {
         payment.incomeTax = 300
         payment.otherDeductions = 200
         payment.includedShiftIDsCSV = UUID().uuidString
-        let encoded = try BackupService.encode(settings: [], jobs: [job], rates: [], rules: [], shifts: [], breaks: [], payments: [payment])
+        let vacation = VacationPeriod(
+            name: "Summer vacation",
+            startDate: date(2026, 7, 20, 0),
+            endDate: date(2026, 8, 31, 0),
+            allowedMinutesPerSevenDays: 2_400
+        )
+        let encoded = try BackupService.encode(
+            settings: [],
+            jobs: [job],
+            rates: [],
+            rules: [],
+            shifts: [],
+            breaks: [],
+            payments: [payment],
+            vacationPeriods: [vacation]
+        )
         let current = try BackupService.decode(encoded)
-        XCTAssertEqual(current.version, 3)
+        XCTAssertEqual(current.version, 4)
         XCTAssertEqual(current.jobs.first?.payPeriodKindRaw, PayPeriodKind.biweekly.rawValue)
         XCTAssertEqual(current.payments.first?.incomeTax, 300)
         XCTAssertEqual(current.payments.first?.includedShiftIDsCSV, payment.includedShiftIDsCSV)
+        XCTAssertEqual(current.vacationPeriods?.first?.name, "Summer vacation")
+        XCTAssertEqual(current.vacationPeriods?.first?.allowedMinutesPerSevenDays, 2_400)
 
         var root = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        var legacyVacationRoot = root
+        var legacyVacations = try XCTUnwrap(legacyVacationRoot["vacationPeriods"] as? [[String: Any]])
+        legacyVacations[0]["allowedMinutesPerDay"] = legacyVacations[0].removeValue(forKey: "allowedMinutesPerSevenDays")
+        legacyVacationRoot["vacationPeriods"] = legacyVacations
+        let legacyVacation = try BackupService.decode(JSONSerialization.data(withJSONObject: legacyVacationRoot))
+        XCTAssertEqual(legacyVacation.vacationPeriods?.first?.allowedMinutesPerSevenDays, 2_400)
+
         root["version"] = 1
         root.removeValue(forKey: "documents")
         root.removeValue(forKey: "credentialReminders")
+        root.removeValue(forKey: "vacationPeriods")
         var jobs = try XCTUnwrap(root["jobs"] as? [[String: Any]])
         ["payPeriodKindRaw", "payWeekStartDay", "payWeekday", "payPeriodAnchor", "payReminderEnabled", "payReminderDaysBefore", "shiftEndReminderEnabled"].forEach { jobs[0].removeValue(forKey: $0) }
         root["jobs"] = jobs
@@ -248,6 +537,7 @@ final class CalculationEngineTests: XCTestCase {
         XCTAssertEqual(decoded.version, 1)
         XCTAssertNil(decoded.jobs.first?.payPeriodKindRaw)
         XCTAssertNil(decoded.payments.first?.otherDeductions)
+        XCTAssertNil(decoded.vacationPeriods)
     }
 
     func testPublicProjectLinksUseHTTPS() {
@@ -255,6 +545,62 @@ final class CalculationEngineTests: XCTestCase {
         XCTAssertEqual(AppConfiguration.githubURL.host, "github.com")
         XCTAssertEqual(AppConfiguration.websiteURL.scheme, "https")
         XCTAssertEqual(AppConfiguration.websiteURL.host, "ytsakura233.github.io")
+    }
+
+    func testAppTargetsContainNoNetworkingSDKAndOnlyAllowExplicitSupportLinks() throws {
+        let repository = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let productRoots = ["ShiftLogJapan", "ShiftLogWidget"].map { repository.appendingPathComponent($0, isDirectory: true) }
+        let forbiddenTokens = [
+            "URLSession", "URLRequest", "NSURLSession", "NWPathMonitor",
+            "import Network", "import CloudKit", "import WebKit", "import StoreKit",
+            "CKContainer", "NSUbiquitous", "WKWebView", "SFSafariViewController",
+            "UIApplication.shared.open", "@Environment(\\.openURL)",
+            "GoogleMobileAds", "Firebase", "Crashlytics", "Alamofire", "RevenueCat", "SentrySDK"
+        ]
+        let externalLinkPattern = try NSRegularExpression(pattern: #"(?<![A-Za-z])Link\s*\("#)
+        var violations: [String] = []
+
+        for root in productRoots {
+            let enumerator = try XCTUnwrap(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+            for case let fileURL as URL in enumerator where fileURL.pathExtension == "swift" {
+                let source = try String(contentsOf: fileURL, encoding: .utf8)
+                let relativePath = fileURL.path.replacingOccurrences(of: repository.path + "/", with: "")
+                for token in forbiddenTokens where source.contains(token) {
+                    violations.append("\(relativePath): \(token)")
+                }
+                if source.contains("http://") {
+                    violations.append("\(relativePath): insecure URL")
+                }
+                if source.contains("https://") && relativePath != "ShiftLogJapan/Config/AppConfiguration.swift" {
+                    violations.append("\(relativePath): non-allowlisted remote URL")
+                }
+                let fullRange = NSRange(source.startIndex..<source.endIndex, in: source)
+                let linkCount = externalLinkPattern.numberOfMatches(in: source, range: fullRange)
+                if relativePath == "ShiftLogJapan/Features/Settings/SettingsView.swift" {
+                    if linkCount != 2 { violations.append("\(relativePath): expected exactly two support links, found \(linkCount)") }
+                    for target in ["Link(destination: AppConfiguration.githubURL)", "Link(destination: AppConfiguration.websiteURL)"] where !source.contains(target) {
+                        violations.append("\(relativePath): missing allowlisted target \(target)")
+                    }
+                } else if linkCount > 0 {
+                    violations.append("\(relativePath): non-allowlisted SwiftUI Link")
+                }
+            }
+        }
+
+        let projectText = try String(contentsOf: repository.appendingPathComponent("ShiftLogJapan.xcodeproj/project.pbxproj"), encoding: .utf8)
+        for token in ["XCRemoteSwiftPackageReference", "XCSwiftPackageProductDependency"] where projectText.contains(token) {
+            violations.append("ShiftLogJapan.xcodeproj/project.pbxproj: \(token)")
+        }
+        for entitlementPath in ["ShiftLogJapan/ShiftLogJapan.entitlements", "ShiftLogWidget/ShiftLogWidget.entitlements"] {
+            let entitlementText = try String(contentsOf: repository.appendingPathComponent(entitlementPath), encoding: .utf8)
+            for token in ["com.apple.developer.icloud", "com.apple.developer.networking", "aps-environment"] where entitlementText.contains(token) {
+                violations.append("\(entitlementPath): \(token)")
+            }
+        }
+
+        XCTAssertTrue(violations.isEmpty, "Offline architecture violations:\n\(violations.joined(separator: "\n"))")
     }
 
     func testStartDateChangeKeepsEndTimeAndSynchronizesDay() {
@@ -535,7 +881,6 @@ final class CalculationEngineTests: XCTestCase {
         let record = MinimumWageRecordValue(
             prefectureCode: "JP-13", hourlyAmount: 1_226,
             effectiveFrom: date(2025, 10, 3, 0), effectiveTo: nil,
-            sourceURL: MinimumWageCatalog.officialSourceURL,
             sourceCheckedAt: date(2026, 7, 9, 0)
         )
         let catalog = MinimumWageCatalog(records: [record])
@@ -548,7 +893,6 @@ final class CalculationEngineTests: XCTestCase {
         let record = MinimumWageRecordValue(
             prefectureCode: "JP-27", hourlyAmount: 1_177,
             effectiveFrom: date(2025, 10, 16, 0), effectiveTo: nil,
-            sourceURL: MinimumWageCatalog.officialSourceURL,
             sourceCheckedAt: date(2025, 1, 1, 0)
         )
         XCTAssertEqual(MinimumWageCatalog(records: [record]).assess(prefectureCode: "JP-27", hourlyAmount: 900, on: date(2026, 7, 14, 0), referenceDate: date(2026, 7, 14, 0)), .stale(record))

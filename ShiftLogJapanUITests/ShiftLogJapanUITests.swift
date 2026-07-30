@@ -1,12 +1,19 @@
 import XCTest
 
 @MainActor final class ShiftLogJapanUITests: XCTestCase {
-    private func launch(locale: String = "en", limitBreach: Bool = false) -> XCUIApplication {
+    private func launch(
+        locale: String = "en",
+        limitBreach: Bool = false,
+        rollingBreach: Bool = false,
+        shiftConfirmation: Bool = false
+    ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["UITEST_MODE"] = "1"
         app.launchEnvironment["UITEST_LOCALE"] = locale
         app.launchEnvironment["UITEST_DISABLE_SPLASH"] = "1"
         if limitBreach { app.launchEnvironment["UITEST_LIMIT_BREACH"] = "1" }
+        if rollingBreach { app.launchEnvironment["UITEST_ROLLING_LIMIT_BREACH"] = "1" }
+        if shiftConfirmation { app.launchEnvironment["UITEST_SHIFT_CONFIRMATION_ROUTE"] = "1" }
         app.launchArguments += ["-AppleLanguages", "(\(locale))", "-AppleLocale", locale]
         app.launch()
         return app
@@ -99,6 +106,27 @@ import XCTest
         XCTAssertTrue(app.descendants(matching: .any)["shift.break.scheduled.1"].waitForExistence(timeout: 4))
     }
 
+    func testShiftEndRouteOpensActualWorkConfirmation() {
+        let app = launch(shiftConfirmation: true)
+
+        XCTAssertTrue(app.navigationBars["Confirm work record"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.switches["shift.actual.confirmed"].waitForExistence(timeout: 2))
+        XCTAssertEqual(app.switches["shift.actual.confirmed"].value as? String, "1")
+        XCTAssertTrue(app.datePickers["shift.actual.start"].exists)
+        XCTAssertTrue(app.datePickers["shift.actual.end"].exists)
+    }
+
+    func testVacationRulesAreReachableFromSettings() {
+        let app = launch()
+        app.tabBars.buttons.element(boundBy: 3).tap()
+
+        let vacations = app.buttons["settings.vacations"]
+        for _ in 0..<6 where !vacations.isHittable { app.swipeUp() }
+        XCTAssertTrue(vacations.waitForExistence(timeout: 3))
+        vacations.tap()
+        XCTAssertTrue(app.buttons["vacation.add"].waitForExistence(timeout: 2))
+    }
+
     func testCalendarDayOpensDetailAndUsesSingleDayEditor() {
         let app = launch()
         let todayID = calendarDayID(Date())
@@ -117,9 +145,37 @@ import XCTest
         let app = launch(limitBreach: true)
 
         XCTAssertTrue(app.descendants(matching: .any)["calendar.limit.exceeded.legend"].waitForExistence(timeout: 3))
+        let exceededAmount = app.staticTexts["calendar.limit.exceeded.amount"].firstMatch
+        XCTAssertTrue(exceededAmount.waitForExistence(timeout: 2))
+        XCTAssertEqual(exceededAmount.label, "Over 4h")
         let today = app.buttons[calendarDayID(Date())]
         XCTAssertTrue(today.waitForExistence(timeout: 3))
-        XCTAssertTrue(today.label.contains("This date is within a period above your hour setting"))
+        XCTAssertTrue(today.label.contains("above your hour setting by 4h"))
+        today.tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["calendar.week.limit.detail"].waitForExistence(timeout: 2))
+        XCTAssertEqual(app.staticTexts["calendar.week.limit.worked"].label, "8h")
+        XCTAssertEqual(app.staticTexts["calendar.week.limit.exceeded"].label, "4h")
+        XCTAssertTrue(app.staticTexts["calendar.week.limit.range"].exists)
+    }
+
+    func testRollingSevenDayBreachShowsAmountAndDetail() {
+        let app = launch(rollingBreach: true)
+
+        let exceededAmount = app.staticTexts["calendar.limit.exceeded.amount"].firstMatch
+        XCTAssertTrue(exceededAmount.waitForExistence(timeout: 3))
+        XCTAssertEqual(exceededAmount.label, "Over 2h")
+        let today = app.buttons[calendarDayID(Date())]
+        XCTAssertTrue(today.waitForExistence(timeout: 3))
+        XCTAssertTrue(today.label.contains("above your hour setting by 2h"))
+        today.tap()
+
+        let detail = app.staticTexts["calendar.week.limit.detail"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 2))
+        XCTAssertEqual(detail.label, "A rolling 7-day period is over your setting")
+        XCTAssertEqual(app.staticTexts["calendar.week.limit.worked"].label, "6h")
+        XCTAssertEqual(app.staticTexts["calendar.week.limit.exceeded"].label, "2h")
+        XCTAssertTrue(app.staticTexts["calendar.week.limit.range"].exists)
     }
 
     func testFloatingAddShiftButtonOnlyAppearsOnCalendarTab() {

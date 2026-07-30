@@ -16,7 +16,6 @@ struct MinimumWageRecordValue: Equatable {
     let hourlyAmount: Decimal
     let effectiveFrom: Date
     let effectiveTo: Date?
-    let sourceURL: URL
     let sourceCheckedAt: Date
 }
 
@@ -29,7 +28,6 @@ enum MinimumWageAssessment: Equatable {
 }
 
 struct MinimumWageCatalog {
-    static let officialSourceURL = URL(string: "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/koyou_roudou/roudoukijun/minimumichiran/")!
     static let prefectures: [PrefectureInfo] = [
         .init(code: "JP-01", japaneseName: "北海道", englishName: "Hokkaido"),
         .init(code: "JP-02", japaneseName: "青森県", englishName: "Aomori"),
@@ -130,7 +128,7 @@ struct MinimumWageCatalog {
             ("JP-47", 1023, "2025-12-01")
         ]
         return values.map { code, amount, effective in
-            MinimumWageRecordValue(prefectureCode: code, hourlyAmount: Decimal(amount), effectiveFrom: day(effective), effectiveTo: nil, sourceURL: officialSourceURL, sourceCheckedAt: sourceCheckedAt)
+            MinimumWageRecordValue(prefectureCode: code, hourlyAmount: Decimal(amount), effectiveFrom: day(effective), effectiveTo: nil, sourceCheckedAt: sourceCheckedAt)
         }
     }()
 

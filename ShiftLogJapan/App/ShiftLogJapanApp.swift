@@ -3,11 +3,13 @@ import SwiftData
 
 @main
 struct ShiftLogJapanApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     private let container: ModelContainer = {
         let schema = Schema([
             UserSettings.self, Job.self, WageRate.self, PremiumRule.self,
             Shift.self, ShiftBreak.self, Payment.self, EmploymentDocument.self,
-            CredentialReminder.self
+            CredentialReminder.self, VacationPeriod.self
         ])
         let environment = ProcessInfo.processInfo.environment
         let isUITesting = environment["UITEST_MODE"] == "1"
@@ -21,7 +23,9 @@ struct ShiftLogJapanApp: App {
                 settings.localeCode = environment["UITEST_LOCALE"] ?? "en"
                 settings.disclaimerAcceptedAt = Date()
                 settings.onboardingCompleted = !isOnboardingUITest
-                if environment["UITEST_LIMIT_BREACH"] == "1" {
+                let hasCalendarWeekBreach = environment["UITEST_LIMIT_BREACH"] == "1"
+                let hasRollingBreach = environment["UITEST_ROLLING_LIMIT_BREACH"] == "1"
+                if hasCalendarWeekBreach || hasRollingBreach {
                     settings.weeklyLimitMinutes = 4 * 60
                     settings.cautionMinutes = 2 * 60
                     settings.warningMinutes = 3 * 60
@@ -31,9 +35,21 @@ struct ShiftLogJapanApp: App {
                     let job = Job(displayName: "UI Test Job", hourlyAmount: 1_200, colorHex: AppTheme.palette[0])
                     context.insert(job)
                     context.insert(WageRate(jobID: job.id, hourlyAmount: 1_200))
-                    let start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date())!
-                    let end = Calendar.current.date(bySettingHour: 17, minute: 0, second: 0, of: Date())!
-                    context.insert(Shift(jobID: job.id, scheduledStart: start, scheduledEnd: end))
+                    if hasRollingBreach {
+                        var calendar = Calendar.current
+                        calendar.firstWeekday = settings.weekStartDay
+                        let weekStart = calendar.dateInterval(of: .weekOfYear, for: Date())!.start
+                        let previousSunday = calendar.date(byAdding: .day, value: -1, to: weekStart)!
+                        for day in [previousSunday, weekStart] {
+                            let start = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day)!
+                            let end = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day)!
+                            context.insert(Shift(jobID: job.id, scheduledStart: start, scheduledEnd: end))
+                        }
+                    } else {
+                        let start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date())!
+                        let end = Calendar.current.date(bySettingHour: 17, minute: 0, second: 0, of: Date())!
+                        context.insert(Shift(jobID: job.id, scheduledStart: start, scheduledEnd: end))
+                    }
                 }
                 try context.save()
             }

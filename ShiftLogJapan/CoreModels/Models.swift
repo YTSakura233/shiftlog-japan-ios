@@ -88,6 +88,29 @@ enum CredentialReminderType: String, Codable, CaseIterable, Identifiable {
     init() {}
 }
 
+@Model final class VacationPeriod {
+    var id: UUID = UUID()
+    var name: String = ""
+    var startDate: Date = Date()
+    var endDate: Date = Date()
+    // Keep the original persisted field name so existing local stores remain readable.
+    var allowedMinutesPerDay: Int = 2_400
+    var createdAt: Date = Date()
+    var updatedAt: Date = Date()
+
+    var allowedMinutesPerSevenDays: Int {
+        get { allowedMinutesPerDay }
+        set { allowedMinutesPerDay = newValue }
+    }
+
+    init(name: String, startDate: Date, endDate: Date, allowedMinutesPerSevenDays: Int = 2_400) {
+        self.name = name
+        self.startDate = startDate
+        self.endDate = endDate
+        self.allowedMinutesPerDay = allowedMinutesPerSevenDays
+    }
+}
+
 @Model final class EmploymentDocument {
     var id: UUID = UUID()
     var jobID: UUID?

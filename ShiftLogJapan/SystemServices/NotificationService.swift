@@ -42,6 +42,10 @@ final class NotificationService: NotificationProviding, @unchecked Sendable {
         content.title = String(localized: "notification.shiftEnd.title")
         content.body = String(format: String(localized: "notification.shiftEnd.body"), jobName)
         content.sound = .default
+        content.userInfo = [
+            NotificationRouteParser.routeKey: NotificationRouteParser.shiftEndConfirmation,
+            NotificationRouteParser.shiftIDKey: shiftID.uuidString
+        ]
         let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: end)
         let request = UNNotificationRequest(identifier: shiftEndIdentifier(shiftID), content: content, trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
         try? await center.add(request)

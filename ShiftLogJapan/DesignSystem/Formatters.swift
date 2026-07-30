@@ -37,12 +37,16 @@ enum PeriodHeadingFormatter {
         let weekNumberText = localizedWeekNumber(weekNumber, locale: locale)
         let titleFormat = AppLocalization.string("period.week.title", defaultValue: "Week %2$@ of %1$@", locale: locale)
         let title = String(format: titleFormat, locale: locale, arguments: [monthTitle, weekNumberText])
+        let subtitle = range(interval, locale: locale, calendar: calendar)
+        return PeriodHeading(title: title, subtitle: subtitle)
+    }
+
+    static func range(_ interval: DateInterval, locale: Locale, calendar: Calendar = .current) -> String {
         let endDate = calendar.date(byAdding: .day, value: -1, to: interval.end) ?? interval.end.addingTimeInterval(-1)
         let startText = interval.start.formatted(.dateTime.year().month().day().locale(locale))
         let endText = endDate.formatted(.dateTime.year().month().day().locale(locale))
-        let rangeFormat = AppLocalization.string("period.range", defaultValue: "%1$@ – %2$@", locale: locale)
-        let subtitle = String(format: rangeFormat, locale: locale, arguments: [startText, endText])
-        return PeriodHeading(title: title, subtitle: subtitle)
+        let format = AppLocalization.string("period.range", defaultValue: "%1$@ – %2$@", locale: locale)
+        return String(format: format, locale: locale, arguments: [startText, endText])
     }
 
     private static func localizedWeekNumber(_ number: Int, locale: Locale) -> String {

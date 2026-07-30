@@ -21,6 +21,7 @@ struct SettingsView: View {
     @Query private var payments: [Payment]
     @Query private var documents: [EmploymentDocument]
     @Query private var credentialReminders: [CredentialReminder]
+    @Query private var vacationPeriods: [VacationPeriod]
     @State private var exportDocument: DataDocument?
     @State private var exportType = UTType.json
     @State private var exportName = "ShiftLog-Backup"
@@ -31,6 +32,12 @@ struct SettingsView: View {
     @State private var showingDonation = false
 
     private var settings: UserSettings? { settingsList.first }
+    private var displayedAppVersion: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        guard let build, !build.isEmpty else { return version }
+        return "\(version) (\(build))"
+    }
 
     var body: some View {
         NavigationStack {
@@ -58,6 +65,8 @@ struct SettingsView: View {
                     Button { syncCalendar() } label: { Label("settings.calendar.syncNow", systemImage: "arrow.triangle.2.circlepath") }
                 }
                 Section("settings.records") {
+                    NavigationLink { VacationPeriodsView() } label: { Label("vacation.title", systemImage: "sun.max") }
+                        .accessibilityIdentifier("settings.vacations")
                     NavigationLink { DocumentLibraryView() } label: { Label("document.library", systemImage: "folder.badge.person.crop") }
                     NavigationLink { CredentialRemindersView() } label: { Label("credential.title", systemImage: "calendar.badge.exclamationmark") }
                     NavigationLink { OfficialHelpView() } label: { Label("help.title", systemImage: "questionmark.circle") }
@@ -77,9 +86,8 @@ struct SettingsView: View {
                     Text("privacy.detail").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("settings.about") {
-                    LabeledContent("settings.version", value: "1.0")
-                    Link("settings.official.immigration", destination: URL(string: "https://www.moj.go.jp/isa/applications/procedures/shikakugai_00001.html")!)
-                    Link("settings.official.labor", destination: URL(string: "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/koyou_roudou/roudoukijun/foreign/index.html")!)
+                    LabeledContent("settings.version", value: displayedAppVersion)
+                    Label("settings.offlineReady", systemImage: "wifi.slash")
                 }
                 Section("support.links.title") {
                     Link(destination: AppConfiguration.githubURL) {
@@ -113,7 +121,7 @@ struct SettingsView: View {
     }
 
     private func exportBackup() {
-        do { exportDocument = DataDocument(data: try BackupService.encode(settings: settingsList, jobs: jobs, rates: rates, rules: rules, shifts: shifts, breaks: breaks, payments: payments, documents: documents, credentialReminders: credentialReminders)); exportType = .json; exportName = "ShiftLog-Backup-\(Date().formatted(.iso8601.year().month().day()))"; exporting = true }
+        do { exportDocument = DataDocument(data: try BackupService.encode(settings: settingsList, jobs: jobs, rates: rates, rules: rules, shifts: shifts, breaks: breaks, payments: payments, documents: documents, credentialReminders: credentialReminders, vacationPeriods: vacationPeriods)); exportType = .json; exportName = "ShiftLog-Backup-\(Date().formatted(.iso8601.year().month().day()))"; exporting = true }
         catch { message = error.localizedDescription }
     }
 
@@ -133,12 +141,13 @@ struct SettingsView: View {
     private func deleteAll() {
         for document in documents { try? DocumentFileStore.remove(document.localFileName); context.delete(document) }
         credentialReminders.forEach(context.delete)
+        vacationPeriods.forEach(context.delete)
         payments.forEach(context.delete); breaks.forEach(context.delete); shifts.forEach(context.delete); rules.forEach(context.delete); rates.forEach(context.delete); jobs.forEach(context.delete)
         settingsList.forEach(context.delete); try? context.save()
     }
 
     private func restore(_ payload: BackupPayload) throws {
-        let currentData = try BackupService.encode(settings: settingsList, jobs: jobs, rates: rates, rules: rules, shifts: shifts, breaks: breaks, payments: payments, documents: documents, credentialReminders: credentialReminders)
+        let currentData = try BackupService.encode(settings: settingsList, jobs: jobs, rates: rates, rules: rules, shifts: shifts, breaks: breaks, payments: payments, documents: documents, credentialReminders: credentialReminders, vacationPeriods: vacationPeriods)
         try saveAutomaticBackup(currentData)
         deleteAll()
         payload.settings.forEach { r in let m = UserSettings(); m.id = r.id; m.localeCode = r.localeCode; m.weekStartDay = r.weekStartDay; m.workLimitEnabled = r.workLimitEnabled; m.weeklyLimitMinutes = r.weeklyLimitMinutes; m.rollingSevenDayCheckEnabled = r.rollingSevenDayCheckEnabled; m.cautionMinutes = r.cautionMinutes; m.warningMinutes = r.warningMinutes; m.disclaimerAcceptedAt = r.disclaimerAcceptedAt; m.onboardingCompleted = r.onboardingCompleted; m.biometricLockEnabled = r.biometricLockEnabled ?? false; context.insert(m) }
@@ -175,6 +184,11 @@ struct SettingsView: View {
             let reminder = CredentialReminder(type: CredentialReminderType(rawValue: record.typeRaw) ?? .residencePeriod, dueDate: record.dueDate, notes: record.notes)
             reminder.id = record.id; reminder.reminderDaysCSV = record.reminderDaysCSV; reminder.enabled = record.enabled; reminder.createdAt = record.createdAt; reminder.updatedAt = record.updatedAt
             context.insert(reminder)
+        }
+        for record in payload.vacationPeriods ?? [] {
+            let period = VacationPeriod(name: record.name, startDate: record.startDate, endDate: record.endDate, allowedMinutesPerSevenDays: record.allowedMinutesPerSevenDays)
+            period.id = record.id; period.createdAt = record.createdAt; period.updatedAt = record.updatedAt
+            context.insert(period)
         }
         try context.save()
     }

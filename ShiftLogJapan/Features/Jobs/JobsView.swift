@@ -351,21 +351,31 @@ struct JobEditorView: View {
             case .unavailable:
                 Label("minimumWage.unavailable", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
             case .stale(let record):
-                Link(destination: record.sourceURL) { Label("minimumWage.stale", systemImage: "arrow.clockwise") }.font(.caption)
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("minimumWage.stale", systemImage: "internaldrive")
+                    minimumWageSourceDate(record)
+                }.font(.caption).foregroundStyle(.orange)
             case .below(let record):
                 VStack(alignment: .leading, spacing: 4) {
                     Label(String(format: String(localized: "minimumWage.below"), CurrencyFormatter.string(record.hourlyAmount)), systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
-                    Link("minimumWage.verifyOfficial", destination: record.sourceURL)
+                    minimumWageSourceDate(record)
                 }.font(.caption)
             case .compliant(let record):
-                HStack {
+                VStack(alignment: .leading, spacing: 4) {
                     Label(String(format: String(localized: "minimumWage.reference"), CurrencyFormatter.string(record.hourlyAmount)), systemImage: "checkmark.circle")
-                    Spacer()
-                    Link("minimumWage.source", destination: record.sourceURL)
+                    minimumWageSourceDate(record)
                 }.font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func minimumWageSourceDate(_ record: MinimumWageRecordValue) -> some View {
+        let template = AppLocalization.string("minimumWage.offlineSource", defaultValue: "Bundled with the app · Last checked: %@", locale: locale)
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.dateStyle = .medium
+        return Text(String(format: template, formatter.string(from: record.sourceCheckedAt)))
     }
 
     private func persist(hourlyAmount: Decimal) {

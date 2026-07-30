@@ -1,7 +1,7 @@
 import Foundation
 
 struct BackupPayload: Codable {
-    var version = 3
+    var version = 4
     var createdAt = Date()
     var settings: [SettingsRecord]
     var jobs: [JobRecord]
@@ -12,6 +12,7 @@ struct BackupPayload: Codable {
     var payments: [PaymentRecord]
     var documents: [DocumentRecord]? = nil
     var credentialReminders: [CredentialReminderRecord]? = nil
+    var vacationPeriods: [VacationPeriodRecord]? = nil
 }
 
 struct SettingsRecord: Codable {
@@ -59,9 +60,51 @@ struct CredentialReminderRecord: Codable {
     let id: UUID; let typeRaw: String; let dueDate: Date; let reminderDaysCSV, notes: String
     let enabled: Bool; let createdAt, updatedAt: Date
 }
+struct VacationPeriodRecord: Codable {
+    let id: UUID; let name: String; let startDate, endDate: Date; let allowedMinutesPerSevenDays: Int
+    let createdAt, updatedAt: Date
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, startDate, endDate, allowedMinutesPerSevenDays, allowedMinutesPerDay, createdAt, updatedAt
+    }
+
+    init(id: UUID, name: String, startDate: Date, endDate: Date, allowedMinutesPerSevenDays: Int, createdAt: Date, updatedAt: Date) {
+        self.id = id
+        self.name = name
+        self.startDate = startDate
+        self.endDate = endDate
+        self.allowedMinutesPerSevenDays = allowedMinutesPerSevenDays
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        startDate = try container.decode(Date.self, forKey: .startDate)
+        endDate = try container.decode(Date.self, forKey: .endDate)
+        allowedMinutesPerSevenDays =
+            try container.decodeIfPresent(Int.self, forKey: .allowedMinutesPerSevenDays)
+            ?? container.decode(Int.self, forKey: .allowedMinutesPerDay)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(startDate, forKey: .startDate)
+        try container.encode(endDate, forKey: .endDate)
+        try container.encode(allowedMinutesPerSevenDays, forKey: .allowedMinutesPerSevenDays)
+        try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(updatedAt, forKey: .updatedAt)
+    }
+}
 
 enum BackupService {
-    static func encode(settings: [UserSettings], jobs: [Job], rates: [WageRate], rules: [PremiumRule], shifts: [Shift], breaks: [ShiftBreak], payments: [Payment], documents: [EmploymentDocument] = [], credentialReminders: [CredentialReminder] = []) throws -> Data {
+    static func encode(settings: [UserSettings], jobs: [Job], rates: [WageRate], rules: [PremiumRule], shifts: [Shift], breaks: [ShiftBreak], payments: [Payment], documents: [EmploymentDocument] = [], credentialReminders: [CredentialReminder] = [], vacationPeriods: [VacationPeriod] = []) throws -> Data {
         let payload = BackupPayload(
             settings: settings.map { SettingsRecord(id: $0.id, localeCode: $0.localeCode, weekStartDay: $0.weekStartDay, workLimitEnabled: $0.workLimitEnabled, weeklyLimitMinutes: $0.weeklyLimitMinutes, rollingSevenDayCheckEnabled: $0.rollingSevenDayCheckEnabled, cautionMinutes: $0.cautionMinutes, warningMinutes: $0.warningMinutes, disclaimerAcceptedAt: $0.disclaimerAcceptedAt, onboardingCompleted: $0.onboardingCompleted, biometricLockEnabled: $0.biometricLockEnabled) },
             jobs: jobs.map { JobRecord(id: $0.id, displayName: $0.displayName, employerName: $0.employerName, locationName: $0.locationName, address: $0.address, prefectureCode: $0.prefectureCode, colorHex: $0.colorHex, defaultStartHour: $0.defaultStartHour, defaultStartMinute: $0.defaultStartMinute, defaultEndHour: $0.defaultEndHour, defaultEndMinute: $0.defaultEndMinute, defaultBreakMinutes: $0.defaultBreakMinutes, transportKindRaw: $0.transportKindRaw, transportAmount: $0.transportAmount, roundingIntervalMinutes: $0.roundingIntervalMinutes, roundingDirectionRaw: $0.roundingDirectionRaw, wageRoundingUnit: $0.wageRoundingUnit, payClosingDay: $0.payClosingDay, payDay: $0.payDay, shiftReminderMinutes: $0.shiftReminderMinutes, calendarSyncEnabled: $0.calendarSyncEnabled, notes: $0.notes, isActive: $0.isActive, createdAt: $0.createdAt, updatedAt: $0.updatedAt, payPeriodKindRaw: $0.payPeriodKindRaw, payWeekStartDay: $0.payWeekStartDay, payWeekday: $0.payWeekday, payPeriodAnchor: $0.payPeriodAnchor, payReminderEnabled: $0.payReminderEnabled, payReminderDaysBefore: $0.payReminderDaysBefore, shiftEndReminderEnabled: $0.shiftEndReminderEnabled) },
@@ -78,7 +121,8 @@ enum BackupService {
                     fileData: (try? DocumentFileStore.url(for: document.localFileName)).flatMap { try? Data(contentsOf: $0) }
                 )
             },
-            credentialReminders: credentialReminders.map { CredentialReminderRecord(id: $0.id, typeRaw: $0.typeRaw, dueDate: $0.dueDate, reminderDaysCSV: $0.reminderDaysCSV, notes: $0.notes, enabled: $0.enabled, createdAt: $0.createdAt, updatedAt: $0.updatedAt) }
+            credentialReminders: credentialReminders.map { CredentialReminderRecord(id: $0.id, typeRaw: $0.typeRaw, dueDate: $0.dueDate, reminderDaysCSV: $0.reminderDaysCSV, notes: $0.notes, enabled: $0.enabled, createdAt: $0.createdAt, updatedAt: $0.updatedAt) },
+            vacationPeriods: vacationPeriods.map { VacationPeriodRecord(id: $0.id, name: $0.name, startDate: $0.startDate, endDate: $0.endDate, allowedMinutesPerSevenDays: $0.allowedMinutesPerSevenDays, createdAt: $0.createdAt, updatedAt: $0.updatedAt) }
         )
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]; encoder.dateEncodingStrategy = .iso8601
         return try encoder.encode(payload)

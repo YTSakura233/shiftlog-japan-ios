@@ -16,19 +16,19 @@
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchLogo" translatesAutoresizingMaskIntoConstraints="NO" id="launch-logo">
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchMarkV2" translatesAutoresizingMaskIntoConstraints="NO" id="launch-mark-v2">
                                 <rect key="frame" x="130.5" y="359.5" width="132" height="132"/>
                                 <constraints>
-                                    <constraint firstAttribute="width" constant="132" id="logo-width"/>
-                                    <constraint firstAttribute="height" constant="132" id="logo-height"/>
+                                    <constraint firstAttribute="width" constant="132" id="mark-v2-width"/>
+                                    <constraint firstAttribute="height" constant="132" id="mark-v2-height"/>
                                 </constraints>
                             </imageView>
                         </subviews>
                         <viewLayoutGuide key="safeArea" id="safe-area"/>
                         <color key="backgroundColor" red="0.09411764706" green="0.2196078431" blue="0.3568627451" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
-                            <constraint firstItem="launch-logo" firstAttribute="centerX" secondItem="launch-view" secondAttribute="centerX" id="logo-center-x"/>
-                            <constraint firstItem="launch-logo" firstAttribute="centerY" secondItem="launch-view" secondAttribute="centerY" id="logo-center-y"/>
+                            <constraint firstItem="launch-mark-v2" firstAttribute="centerX" secondItem="launch-view" secondAttribute="centerX" id="mark-v2-center-x"/>
+                            <constraint firstItem="launch-mark-v2" firstAttribute="centerY" secondItem="launch-view" secondAttribute="centerY" id="mark-v2-center-y"/>
                         </constraints>
                     </view>
                 </viewController>
@@ -38,6 +38,6 @@
         </scene>
     </scenes>
     <resources>
-        <image name="LaunchLogo" width="1024" height="1024"/>
+        <image name="LaunchMarkV2" width="1254" height="1254"/>
     </resources>
 </document>

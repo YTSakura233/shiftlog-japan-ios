@@ -2,8 +2,10 @@ import SwiftUI
 import SwiftData
 
 struct JobsView: View {
+    @Environment(\.locale) private var locale
     @Query(sort: \Job.createdAt) private var jobs: [Job]
     @Query private var rates: [WageRate]
+    @Query private var settings: [UserSettings]
     @State private var editingJob: Job?
     @State private var showingNew = false
 
@@ -29,7 +31,7 @@ struct JobsView: View {
                                         Text(job.employerName.isEmpty ? job.locationName : job.employerName).font(.subheadline).foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Text(CurrencyFormatter.string(currentRate(job.id))).font(.subheadline.monospacedDigit())
+                                    Text(money(currentRate(job.id))).font(.subheadline.monospacedDigit())
                                     Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                                 }
                             }.buttonStyle(.plain)
@@ -53,6 +55,14 @@ struct JobsView: View {
     private func currentRate(_ jobID: UUID) -> Decimal {
         ModelAdapters.wageRate(for: jobID, on: Date(), rates: rates)
     }
+
+    private func money(_ amount: Decimal) -> String {
+        CurrencyFormatter.string(
+            amount,
+            code: settings.first?.currencyCode ?? AppConfiguration.defaultCurrencyCode,
+            locale: locale
+        )
+    }
 }
 
 struct JobEditorView: View {
@@ -68,6 +78,7 @@ struct JobEditorView: View {
     @Query private var rates: [WageRate]
     @Query private var rules: [PremiumRule]
     @Query private var documents: [EmploymentDocument]
+    @Query private var settings: [UserSettings]
     let job: Job?
 
     @State private var name = ""
@@ -103,6 +114,14 @@ struct JobEditorView: View {
     @State private var scrollRequest = 0
     @FocusState private var wageFieldFocused: Bool
     @AccessibilityFocusState private var errorSummaryFocused: Bool
+
+    private var currencyCode: String {
+        CurrencyCatalog.validated(settings.first?.currencyCode ?? AppConfiguration.defaultCurrencyCode)
+    }
+
+    private func money(_ amount: Decimal) -> String {
+        CurrencyFormatter.string(amount, code: currencyCode, locale: locale)
+    }
 
     init(job: Job? = nil) {
         self.job = job
@@ -175,12 +194,13 @@ struct JobEditorView: View {
                     Section("job.section.wage") {
                         HStack {
                             TextField("job.hourly.placeholder", text: $hourlyText)
-                                .keyboardType(.numberPad)
+                                .keyboardType(.decimalPad)
                                 .focused($wageFieldFocused)
                                 .multilineTextAlignment(.trailing)
                                 .accessibilityLabel("job.hourly")
                                 .accessibilityIdentifier(FieldID.wage)
-                            Text("job.hourly.unit").foregroundStyle(.secondary)
+                            Text(String(format: String(localized: "job.hourly.unit.format"), currencyCode))
+                                .foregroundStyle(.secondary)
                         }
                         if let issue = issue(for: FieldID.wage) { InlineFieldError(message: issue.message) }
                         minimumWageNotice
@@ -208,7 +228,11 @@ struct JobEditorView: View {
                             Text("transport.manual").tag(TransportKind.manual)
                         }
                         if transportKind == .perShift {
-                            Stepper(value: $transport, in: 0...10_000, step: 50) { LabeledContent("shift.transport", value: CurrencyFormatter.string(Decimal(transport))) }
+                            Stepper(
+                                value: $transport,
+                                in: 0...10_000,
+                                step: CurrencyFormatter.inputStep(code: currencyCode, wholeUnitStep: 50, locale: locale)
+                            ) { LabeledContent("shift.transport", value: money(Decimal(transport))) }
                         }
                     }
                     Section("job.section.pay") {
@@ -270,7 +294,7 @@ struct JobEditorView: View {
             .onAppear {
                 if let job {
                     let current = ModelAdapters.wageRate(for: job.id, on: Date(), rates: rates)
-                    hourlyText = WageInputParser.formatJPY(current)
+                    hourlyText = WageInputParser.format(current, currencyCode: currencyCode, locale: locale)
                     deepNightPremium = rules.contains { $0.jobID == job.id && $0.name == "Deep Night 22:00–05:00" && $0.enabled && $0.effectiveTo == nil }
                 }
             }
@@ -299,7 +323,7 @@ struct JobEditorView: View {
         issues.removeAll { issue in
             switch issue.id {
             case "job.name.required": return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            case "job.wage.invalid": return (try? WageInputParser.parseJPY(hourlyText)) != nil
+            case "job.wage.invalid": return (try? WageInputParser.parse(hourlyText, currencyCode: currencyCode)) != nil
             default: return false
             }
         }
@@ -312,7 +336,7 @@ struct JobEditorView: View {
             problems.append(FormIssue("job.name.required", message: String(localized: "error.job.name.required"), fieldID: FieldID.name))
         }
         let amount: Decimal
-        do { amount = try WageInputParser.parseJPY(hourlyText) }
+        do { amount = try WageInputParser.parse(hourlyText, currencyCode: currencyCode) }
         catch {
             problems.append(FormIssue("job.wage.invalid", message: wageErrorMessage(error), fieldID: FieldID.wage))
             amount = 0
@@ -339,12 +363,16 @@ struct JobEditorView: View {
     }
 
     private func formatWageIfValid() {
-        guard let amount = try? WageInputParser.parseJPY(hourlyText) else { return }
-        hourlyText = WageInputParser.formatJPY(amount)
+        guard let amount = try? WageInputParser.parse(hourlyText, currencyCode: currencyCode) else { return }
+        hourlyText = WageInputParser.format(amount, currencyCode: currencyCode, locale: locale)
     }
 
     @ViewBuilder private var minimumWageNotice: some View {
-        if let amount = try? WageInputParser.parseJPY(hourlyText) {
+        if currencyCode != "JPY" {
+            Label("minimumWage.currencyUnavailable", systemImage: "info.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else if let amount = try? WageInputParser.parse(hourlyText, currencyCode: currencyCode) {
             switch MinimumWageCatalog().assess(prefectureCode: prefectureCode, hourlyAmount: amount, on: Date()) {
             case .missingPrefecture:
                 Label("minimumWage.selectPrefecture", systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
@@ -357,13 +385,13 @@ struct JobEditorView: View {
                 }.font(.caption).foregroundStyle(.orange)
             case .below(let record):
                 VStack(alignment: .leading, spacing: 4) {
-                    Label(String(format: String(localized: "minimumWage.below"), CurrencyFormatter.string(record.hourlyAmount)), systemImage: "exclamationmark.triangle.fill")
+                    Label(String(format: String(localized: "minimumWage.below"), money(record.hourlyAmount)), systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
                     minimumWageSourceDate(record)
                 }.font(.caption)
             case .compliant(let record):
                 VStack(alignment: .leading, spacing: 4) {
-                    Label(String(format: String(localized: "minimumWage.reference"), CurrencyFormatter.string(record.hourlyAmount)), systemImage: "checkmark.circle")
+                    Label(String(format: String(localized: "minimumWage.reference"), money(record.hourlyAmount)), systemImage: "checkmark.circle")
                     minimumWageSourceDate(record)
                 }.font(.caption).foregroundStyle(.secondary)
             }

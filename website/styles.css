@@ -150,6 +150,9 @@ img { max-width: 100%; height: auto; display: block; }
 .money-art { position: absolute; left: 35px; right: 35px; bottom: 32px; padding: 25px; border-radius: 26px; background: rgba(255,255,255,.83); }
 .money-art small { color: var(--ink-soft); }
 .money-art > strong { display: block; margin-top: 8px; font-size: 34px; letter-spacing: -.04em; }
+.currency-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 13px; }
+.currency-chips span { padding: 4px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-soft); background: rgba(255,255,255,.7); font-size: 8px; font-weight: 800; letter-spacing: .05em; }
+.currency-chips span.is-current { border-color: transparent; background: var(--ink); color: white; }
 .money-bars { height: 105px; display: flex; align-items: end; gap: 15px; margin-top: 16px; border-bottom: 1px solid var(--line); }
 .money-bars i { flex: 1; height: var(--h); border-radius: 8px 8px 0 0; background: var(--blue); opacity: .86; }
 .money-bars i:nth-child(even) { background: var(--coral); }
@@ -207,6 +210,8 @@ img { max-width: 100%; height: auto; display: block; }
 .language-panel { display: grid; grid-template-columns: 1.2fr .8fr; gap: 60px; align-items: center; padding: 55px 60px; border: 1px solid var(--line); border-radius: 36px; background: rgba(255,255,255,.65); }
 .language-panel h2 { margin: 0; font-size: clamp(32px, 4vw, 48px); letter-spacing: -.035em; }
 .language-panel > p { margin: 0; color: var(--ink-soft); font-size: 16px; line-height: 1.8; }
+.currency-cloud { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 25px; }
+.currency-cloud span { display: inline-grid; place-items: center; min-width: 48px; height: 30px; padding-inline: 10px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.75); color: var(--blue); font-size: 10px; font-weight: 800; letter-spacing: .06em; }
 
 .download { padding-top: 20px; }
 .download-panel { position: relative; display: grid; grid-template-columns: 150px 1fr .9fr; gap: 38px; align-items: center; padding: 60px; overflow: hidden; border-radius: 48px; background: linear-gradient(135deg, #244d89 0%, #173765 55%, #132845 100%); color: white; box-shadow: 0 30px 70px rgba(24,54,96,.24); }
@@ -297,6 +302,7 @@ img { max-width: 100%; height: auto; display: block; }
   .manifesto h2, .section-heading h2 { font-size: 37px; }
   .manifesto p:last-child { margin-top: 24px; font-size: 16px; }
   .feature-card { min-height: 480px; padding: 28px; }
+  .feature-money { min-height: 590px; }
   .feature-card h3 { font-size: 25px; }
   .money-art, .risk-art { left: 24px; right: 24px; bottom: 24px; }
   .calendar-art { width: 88%; }

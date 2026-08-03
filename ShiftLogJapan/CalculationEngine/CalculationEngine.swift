@@ -86,6 +86,7 @@ enum CalculationEngine {
         premiums: [PremiumSpec], transport: Decimal = 0, bonus: Decimal = 0,
         deduction: Decimal = 0, roundingInterval: Int = 1,
         roundingDirection: RoundingDirection = .nearest, wageRoundingUnit: Int = 1,
+        currencyFractionDigits: Int = 0,
         calendar: Calendar = .current
     ) throws -> WageCalculation {
         try validate(start: start, end: end, breaks: breaks)
@@ -119,9 +120,9 @@ enum CalculationEngine {
             cursor = next
         }
 
-        let roundedBase = roundMoney(base, unit: wageRoundingUnit)
-        let roundedPremium = roundMoney(premium, unit: wageRoundingUnit)
-        let total = roundMoney(roundedBase + roundedPremium + bonus - deduction + transport, unit: wageRoundingUnit)
+        let roundedBase = roundMoney(base, unit: wageRoundingUnit, fractionDigits: currencyFractionDigits)
+        let roundedPremium = roundMoney(premium, unit: wageRoundingUnit, fractionDigits: currencyFractionDigits)
+        let total = roundMoney(roundedBase + roundedPremium + bonus - deduction + transport, unit: wageRoundingUnit, fractionDigits: currencyFractionDigits)
         return WageCalculation(
             rawMinutes: rawMinutes, effectiveMinutes: roundedMinutes,
             baseWage: roundedBase, premiumWage: roundedPremium,
@@ -144,10 +145,10 @@ enum CalculationEngine {
         return NSDecimalNumber(decimal: rounded * Decimal(interval)).intValue
     }
 
-    static func roundMoney(_ amount: Decimal, unit: Int) -> Decimal {
+    static func roundMoney(_ amount: Decimal, unit: Int, fractionDigits: Int = 0) -> Decimal {
         guard unit > 1 else {
             var rounded = Decimal.zero, source = amount
-            NSDecimalRound(&rounded, &source, 0, .plain)
+            NSDecimalRound(&rounded, &source, max(0, fractionDigits), .plain)
             return rounded
         }
         var quotient = amount / Decimal(unit)

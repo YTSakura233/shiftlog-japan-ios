@@ -1,7 +1,7 @@
 import Foundation
 
 struct BackupPayload: Codable {
-    var version = 4
+    var version = 5
     var createdAt = Date()
     var settings: [SettingsRecord]
     var jobs: [JobRecord]
@@ -16,7 +16,7 @@ struct BackupPayload: Codable {
 }
 
 struct SettingsRecord: Codable {
-    let id: UUID; let localeCode: String; let weekStartDay: Int; let workLimitEnabled: Bool
+    let id: UUID; let localeCode: String; let currencyCode: String?; let weekStartDay: Int; let workLimitEnabled: Bool
     let weeklyLimitMinutes: Int; let rollingSevenDayCheckEnabled: Bool; let cautionMinutes: Int
     let warningMinutes: Int; let disclaimerAcceptedAt: Date?; let onboardingCompleted: Bool
     let biometricLockEnabled: Bool?
@@ -106,7 +106,7 @@ struct VacationPeriodRecord: Codable {
 enum BackupService {
     static func encode(settings: [UserSettings], jobs: [Job], rates: [WageRate], rules: [PremiumRule], shifts: [Shift], breaks: [ShiftBreak], payments: [Payment], documents: [EmploymentDocument] = [], credentialReminders: [CredentialReminder] = [], vacationPeriods: [VacationPeriod] = []) throws -> Data {
         let payload = BackupPayload(
-            settings: settings.map { SettingsRecord(id: $0.id, localeCode: $0.localeCode, weekStartDay: $0.weekStartDay, workLimitEnabled: $0.workLimitEnabled, weeklyLimitMinutes: $0.weeklyLimitMinutes, rollingSevenDayCheckEnabled: $0.rollingSevenDayCheckEnabled, cautionMinutes: $0.cautionMinutes, warningMinutes: $0.warningMinutes, disclaimerAcceptedAt: $0.disclaimerAcceptedAt, onboardingCompleted: $0.onboardingCompleted, biometricLockEnabled: $0.biometricLockEnabled) },
+            settings: settings.map { SettingsRecord(id: $0.id, localeCode: $0.localeCode, currencyCode: $0.currencyCode, weekStartDay: $0.weekStartDay, workLimitEnabled: $0.workLimitEnabled, weeklyLimitMinutes: $0.weeklyLimitMinutes, rollingSevenDayCheckEnabled: $0.rollingSevenDayCheckEnabled, cautionMinutes: $0.cautionMinutes, warningMinutes: $0.warningMinutes, disclaimerAcceptedAt: $0.disclaimerAcceptedAt, onboardingCompleted: $0.onboardingCompleted, biometricLockEnabled: $0.biometricLockEnabled) },
             jobs: jobs.map { JobRecord(id: $0.id, displayName: $0.displayName, employerName: $0.employerName, locationName: $0.locationName, address: $0.address, prefectureCode: $0.prefectureCode, colorHex: $0.colorHex, defaultStartHour: $0.defaultStartHour, defaultStartMinute: $0.defaultStartMinute, defaultEndHour: $0.defaultEndHour, defaultEndMinute: $0.defaultEndMinute, defaultBreakMinutes: $0.defaultBreakMinutes, transportKindRaw: $0.transportKindRaw, transportAmount: $0.transportAmount, roundingIntervalMinutes: $0.roundingIntervalMinutes, roundingDirectionRaw: $0.roundingDirectionRaw, wageRoundingUnit: $0.wageRoundingUnit, payClosingDay: $0.payClosingDay, payDay: $0.payDay, shiftReminderMinutes: $0.shiftReminderMinutes, calendarSyncEnabled: $0.calendarSyncEnabled, notes: $0.notes, isActive: $0.isActive, createdAt: $0.createdAt, updatedAt: $0.updatedAt, payPeriodKindRaw: $0.payPeriodKindRaw, payWeekStartDay: $0.payWeekStartDay, payWeekday: $0.payWeekday, payPeriodAnchor: $0.payPeriodAnchor, payReminderEnabled: $0.payReminderEnabled, payReminderDaysBefore: $0.payReminderDaysBefore, shiftEndReminderEnabled: $0.shiftEndReminderEnabled) },
             rates: rates.map { WageRateRecord(id: $0.id, jobID: $0.jobID, hourlyAmount: $0.hourlyAmount, effectiveFrom: $0.effectiveFrom, effectiveTo: $0.effectiveTo) },
             premiumRules: rules.map { PremiumRecord(id: $0.id, jobID: $0.jobID, name: $0.name, kindRaw: $0.kindRaw, startMinutesFromMidnight: $0.startMinutesFromMidnight, endMinutesFromMidnight: $0.endMinutesFromMidnight, weekdaysCSV: $0.weekdaysCSV, specificDate: $0.specificDate, percentage: $0.percentage, fixedHourlyAmount: $0.fixedHourlyAmount, fixedShiftAmount: $0.fixedShiftAmount, stackable: $0.stackable, priority: $0.priority, effectiveFrom: $0.effectiveFrom, effectiveTo: $0.effectiveTo, enabled: $0.enabled) },

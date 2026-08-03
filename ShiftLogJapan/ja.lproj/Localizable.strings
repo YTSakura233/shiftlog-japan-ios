@@ -17,6 +17,7 @@
 "range.week" = "週"; "range.month" = "月"; "range.year" = "年"; "range.custom" = "期間指定"; "range.start" = "開始日"; "range.end" = "終了日"; "source.scheduled" = "予定"; "source.actual" = "実績"; "earnings.range" = "集計期間"; "earnings.source" = "時間"; "earnings.job" = "仕事で絞り込み"; "earnings.empty" = "集計できるシフトがありません"; "earnings.empty.description" = "期間を変更するか、シフトを追加してください。"; "earnings.estimated" = "予定の概算合計"; "earnings.actualEstimate" = "実績による支給額概算"; "earnings.labor" = "労働賃金"; "earnings.hours" = "有効時間"; "earnings.byJob" = "仕事別収入"; "earnings.detail" = "計算明細"; "earnings.breakdown" = "基本 %@・割増 %@・交通費 %@";
 "payment.add" = "入金を記録"; "payment.records" = "入金記録"; "payment.empty" = "入金記録はありません"; "payment.gross" = "給与明細の総支給"; "payment.deductions" = "控除合計"; "payment.received" = "実際の入金"; "payment.receivedDate" = "入金日"; "payment.difference" = "記録差額";
 "settings.rules" = "勤務時間ルール"; "settings.language" = "言語"; "settings.permissions" = "システム権限"; "settings.notifications" = "通知を有効にする"; "settings.calendar" = "カレンダーを許可"; "settings.calendar.syncNow" = "対象シフトを今すぐ同期"; "settings.data" = "データ"; "settings.backup.export" = "JSONバックアップを書き出す"; "settings.backup.restore" = "JSONから復元"; "settings.csv" = "シフトCSVを書き出す"; "settings.demo.load" = "デモデータを読み込む"; "settings.deleteAll" = "すべてのデータを削除"; "settings.delete.confirm" = "端末内の仕事、シフト、給与記録をすべて削除します。続けますか？";
+"settings.display" = "言語と通貨"; "settings.currency" = "通貨"; "settings.currency.search" = "通貨を検索"; "settings.currency.note" = "通貨を変更しても記号と表示形式だけが変わり、既存の金額は換算されません。";
 "settings.privacy" = "プライバシー"; "privacy.local" = "データは端末内だけに保存"; "privacy.noTracking" = "通信SDK・広告・分析・追跡なし"; "privacy.detail" = "GitHub または公式サイトを自分で開く場合を除き、App の主要機能はネットワーク通信を行いません。シフト、給与、書類、OCR、バックアップ、PDF、通知、ウィジェットはすべてオフラインで使えます。"; "settings.about" = "このAppについて"; "settings.version" = "バージョン"; "settings.offlineReady" = "すべての主要機能をオフラインで利用可能";
 "launch.subtitle" = "ひとつひとつのシフトを、きちんと記録。";
 "support.links.title" = "リンクとサポート";
@@ -77,14 +78,14 @@
 "calendar.limit.kind.week" = "週";
 "calendar.limit.kind.rolling" = "連続7日間";
 "job.hourly.placeholder" = "例：1,200";
-"job.hourly.unit" = "円/時";
+"job.hourly.unit" = "円/時"; "job.hourly.unit.format" = "%@/時";
 "job.hourly.large.title" = "時給を確認してください";
 "job.hourly.large.message" = "一般的な時給よりかなり高い金額です。桁数に誤りがないか確認してください。";
 "job.hourly.large.confirm" = "確認して保存";
 "error.job.name.required" = "仕事名を入力してください。";
 "error.job.wage.required" = "時給を入力してください。";
 "error.job.wage.positive" = "時給は0円より大きい金額にしてください。";
-"error.job.wage.invalid" = "整数の円金額を入力してください。桁区切りも使用できます。";
+"error.job.wage.invalid" = "選択した通貨で使用できる小数桁以内の有効な金額を入力してください。";
 "range.payPeriod" = "給与期間";
 "period.week.title" = "%1$@第%2$@週";
 "period.range" = "（%1$@～%2$@）";
@@ -123,6 +124,7 @@
 "payment.otherDeductions" = "その他の控除";
 "job.prefecture" = "都道府県";
 "minimumWage.selectPrefecture" = "勤務地の都道府県を選ぶと地域別最低賃金を確認できます。";
+"minimumWage.currencyUnavailable" = "日本の地域別最低賃金は、通貨が JPY の場合のみ表示されます。";
 "minimumWage.unavailable" = "この日付に利用できる内蔵の最低賃金データがありません。";
 "minimumWage.stale" = "内蔵の最低賃金データは確認期限を過ぎています。App は自動通信で更新しないため、参考値として慎重に扱ってください。";
 "minimumWage.below" = "現在の時給は地域別最低賃金の参考額 %@ を下回っています。確認が必要な可能性があります。";

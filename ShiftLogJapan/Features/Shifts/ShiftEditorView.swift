@@ -64,6 +64,14 @@ struct ShiftEditorView: View {
     @State private var scrollRequest = 0
     @AccessibilityFocusState private var errorSummaryFocused: Bool
 
+    private var currencyCode: String {
+        CurrencyCatalog.validated(settings.first?.currencyCode ?? AppConfiguration.defaultCurrencyCode)
+    }
+
+    private func money(_ amount: Decimal) -> String {
+        CurrencyFormatter.string(amount, code: currencyCode, locale: locale)
+    }
+
     init(shift: Shift? = nil, copying: Bool = false, initialDate: Date = Date(), confirmationMode: Bool = false) {
         self.shift = copying ? nil : shift
         self.confirmationMode = confirmationMode && !copying && shift != nil
@@ -298,7 +306,7 @@ struct ShiftEditorView: View {
         if let preview = livePreview {
             Section("shift.preview") {
                 LabeledContent("earnings.hours", value: DurationFormatter.string(minutes: preview.effectiveMinutes))
-                LabeledContent("earnings.estimated", value: CurrencyFormatter.string(preview.total))
+                LabeledContent("earnings.estimated", value: money(preview.total))
             }
         }
     }
@@ -401,7 +409,8 @@ struct ShiftEditorView: View {
             deduction: Decimal(deductionAmount),
             roundingInterval: job.roundingIntervalMinutes,
             roundingDirection: job.roundingDirection,
-            wageRoundingUnit: job.wageRoundingUnit
+            wageRoundingUnit: job.wageRoundingUnit,
+            currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale)
         )
     }
 
@@ -427,8 +436,12 @@ struct ShiftEditorView: View {
     private func issue(for fieldID: String) -> FormIssue? { issues.first { $0.fieldID == fieldID } }
 
     private func moneyStepper(_ key: String, value: Binding<Int>) -> some View {
-        Stepper(value: value, in: 0...100_000, step: 50) {
-            LabeledContent(String(localized: String.LocalizationValue(key)), value: CurrencyFormatter.string(Decimal(value.wrappedValue)))
+        Stepper(
+            value: value,
+            in: 0...100_000,
+            step: CurrencyFormatter.inputStep(code: currencyCode, wholeUnitStep: 50, locale: locale)
+        ) {
+            LabeledContent(String(localized: String.LocalizationValue(key)), value: money(Decimal(value.wrappedValue)))
         }
     }
 
@@ -853,7 +866,7 @@ struct ShiftEditorView: View {
             BreakInterval(start: $0.start.addingTimeInterval(offset), end: $0.end.addingTimeInterval(offset))
         }
         let rate = ModelAdapters.wageRate(for: shift.jobID, on: calcStart, rates: rates)
-        if let result = try? CalculationEngine.calculate(start: calcStart, end: calcEnd, breaks: calcBreaks, hourlyRate: rate, premiums: ModelAdapters.premiumSpecs(for: shift.jobID, on: calcStart, rules: premiumRules), transport: shift.transportAmount, bonus: shift.bonusAmount, deduction: shift.deductionAmount, roundingInterval: job.roundingIntervalMinutes, roundingDirection: job.roundingDirection, wageRoundingUnit: job.wageRoundingUnit) {
+        if let result = try? CalculationEngine.calculate(start: calcStart, end: calcEnd, breaks: calcBreaks, hourlyRate: rate, premiums: ModelAdapters.premiumSpecs(for: shift.jobID, on: calcStart, rules: premiumRules), transport: shift.transportAmount, bonus: shift.bonusAmount, deduction: shift.deductionAmount, roundingInterval: job.roundingIntervalMinutes, roundingDirection: job.roundingDirection, wageRoundingUnit: job.wageRoundingUnit, currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale)) {
             shift.snapshotHourlyRate = rate
             shift.snapshotBaseWage = result.baseWage
             shift.snapshotPremiumWage = result.premiumWage

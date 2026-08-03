@@ -574,7 +574,11 @@ struct DayDetailView: View {
                 deduction: shift.deductionAmount,
                 roundingInterval: job.roundingIntervalMinutes,
                 roundingDirection: job.roundingDirection,
-                wageRoundingUnit: job.wageRoundingUnit
+                wageRoundingUnit: job.wageRoundingUnit,
+                currencyFractionDigits: CurrencyFormatter.fractionDigits(
+                    code: settings.first?.currencyCode ?? AppConfiguration.defaultCurrencyCode,
+                    locale: locale
+                )
             )
             return total + (result?.total ?? 0)
         }
@@ -630,7 +634,11 @@ struct DayDetailView: View {
                         HStack {
                             LabeledContent("earnings.hours", value: DurationFormatter.string(minutes: totalMinutes))
                             Spacer()
-                            Text(CurrencyFormatter.string(estimatedTotal)).font(.headline.monospacedDigit())
+                            Text(CurrencyFormatter.string(
+                                estimatedTotal,
+                                code: settings.first?.currencyCode ?? AppConfiguration.defaultCurrencyCode,
+                                locale: locale
+                            )).font(.headline.monospacedDigit())
                         }
                     }
                     .accessibilityIdentifier("calendar.day.detail")

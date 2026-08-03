@@ -23,6 +23,7 @@
 "earnings.estimated" = "計畫預估總額"; "earnings.actualEstimate" = "實際工時應發估算"; "earnings.labor" = "勞動薪資"; "earnings.hours" = "有效工時"; "earnings.byJob" = "依工作統計"; "earnings.detail" = "計算明細"; "earnings.breakdown" = "基本 %@ · 加薪 %@ · 交通費 %@";
 "payment.add" = "記錄入帳"; "payment.records" = "入帳記錄"; "payment.empty" = "尚未記錄入帳"; "payment.gross" = "薪資單應發"; "payment.deductions" = "扣除合計"; "payment.received" = "實際入帳"; "payment.receivedDate" = "入帳日期"; "payment.difference" = "記錄差額";
 "settings.rules" = "工時規則"; "settings.language" = "語言"; "settings.permissions" = "系統權限"; "settings.notifications" = "開啟通知"; "settings.calendar" = "授權系統日曆"; "settings.calendar.syncNow" = "立即同步已啟用的班次";
+"settings.display" = "語言與幣別"; "settings.currency" = "幣別"; "settings.currency.search" = "搜尋幣別"; "settings.currency.note" = "修改幣別只會改變符號和數字格式，不會換算已有金額。";
 "settings.data" = "資料"; "settings.backup.export" = "匯出本機 JSON 備份"; "settings.backup.restore" = "從 JSON 還原"; "settings.csv" = "匯出班次 CSV"; "settings.demo.load" = "載入示範資料"; "settings.deleteAll" = "刪除全部資料"; "settings.delete.confirm" = "此操作會刪除本機全部工作、班次和薪資記錄。確定繼續嗎？";
 "settings.privacy" = "隱私"; "privacy.local" = "資料只儲存在本機"; "privacy.noTracking" = "無聯網 SDK、廣告、分析或追蹤"; "privacy.detail" = "除非你主動點選 GitHub 或官網，App 的業務功能不會發起網路請求；排班、薪資、文件、OCR、備份、PDF、提醒和小工具均可離線使用。";
 "launch.subtitle" = "每一班，都記得清清楚楚";
@@ -86,14 +87,14 @@
 "calendar.limit.kind.week" = "自然週";
 "calendar.limit.kind.rolling" = "連續 7 天";
 "job.hourly.placeholder" = "例如 1,200";
-"job.hourly.unit" = "日圓/小時";
+"job.hourly.unit" = "日圓/小時"; "job.hourly.unit.format" = "%@/小時";
 "job.hourly.large.title" = "請確認時薪";
 "job.hourly.large.message" = "輸入金額明顯高於常見時薪，請確認沒有多輸入位數。";
 "job.hourly.large.confirm" = "確認金額並儲存";
 "error.job.name.required" = "請輸入工作名稱。";
 "error.job.wage.required" = "請輸入時薪。";
 "error.job.wage.positive" = "時薪必須大於 0。";
-"error.job.wage.invalid" = "請輸入整數日圓金額，可包含千位分隔符號。";
+"error.job.wage.invalid" = "請輸入有效金額，小數位數不能超過所選幣別支援的位數。";
 "range.payPeriod" = "薪資週期";
 "period.week.title" = "%1$@第%2$@週";
 "period.range" = "（%1$@～%2$@）";
@@ -132,6 +133,7 @@
 "payment.otherDeductions" = "其他扣除";
 "job.prefecture" = "都道府縣";
 "minimumWage.selectPrefecture" = "選擇工作所在都道府縣後即可核對地域最低工資。";
+"minimumWage.currencyUnavailable" = "日本地區最低工資參考僅在幣別為 JPY 時顯示。";
 "minimumWage.unavailable" = "此日期沒有可用的內建最低工資版本。";
 "minimumWage.stale" = "內建最低工資資料已超過核對週期，App 不會連網自動更新，請謹慎參考。";
 "minimumWage.below" = "目前時薪低於所選地區的參考最低工資 %@，可能需要核對。";

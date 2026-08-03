@@ -12,6 +12,7 @@ struct DataDocument: FileDocument {
 
 struct SettingsView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.locale) private var locale
     @Query private var settingsList: [UserSettings]
     @Query private var jobs: [Job]
     @Query private var rates: [WageRate]
@@ -52,12 +53,22 @@ struct SettingsView: View {
                     }
                     Text("disclaimer.full").font(.caption).foregroundStyle(.secondary)
                 }
-                Section("settings.language") {
+                Section("settings.display") {
                     Picker("settings.language", selection: binding(\.localeCode, default: "zh-Hans")) {
                         ForEach(AppLanguage.allCases) { language in
                             Text(language.nativeName).tag(language.rawValue)
                         }
                     }
+                    NavigationLink {
+                        CurrencySelectionView(selection: binding(\.currencyCode, default: AppConfiguration.defaultCurrencyCode))
+                    } label: {
+                        LabeledContent(
+                            "settings.currency",
+                            value: currencyDescription(settings?.currencyCode ?? AppConfiguration.defaultCurrencyCode)
+                        )
+                    }
+                    .accessibilityIdentifier("settings.currency")
+                    Text("settings.currency.note").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("settings.permissions") {
                     Button { Task { message = await NotificationService.shared.requestAuthorization() ? String(localized: "notification.enabled") : String(localized: "notification.denied") } } label: { Label("settings.notifications", systemImage: "bell") }
@@ -150,7 +161,7 @@ struct SettingsView: View {
         let currentData = try BackupService.encode(settings: settingsList, jobs: jobs, rates: rates, rules: rules, shifts: shifts, breaks: breaks, payments: payments, documents: documents, credentialReminders: credentialReminders, vacationPeriods: vacationPeriods)
         try saveAutomaticBackup(currentData)
         deleteAll()
-        payload.settings.forEach { r in let m = UserSettings(); m.id = r.id; m.localeCode = r.localeCode; m.weekStartDay = r.weekStartDay; m.workLimitEnabled = r.workLimitEnabled; m.weeklyLimitMinutes = r.weeklyLimitMinutes; m.rollingSevenDayCheckEnabled = r.rollingSevenDayCheckEnabled; m.cautionMinutes = r.cautionMinutes; m.warningMinutes = r.warningMinutes; m.disclaimerAcceptedAt = r.disclaimerAcceptedAt; m.onboardingCompleted = r.onboardingCompleted; m.biometricLockEnabled = r.biometricLockEnabled ?? false; context.insert(m) }
+        payload.settings.forEach { r in let m = UserSettings(); m.id = r.id; m.localeCode = r.localeCode; m.currencyCode = CurrencyCatalog.validated(r.currencyCode ?? AppConfiguration.defaultCurrencyCode); m.weekStartDay = r.weekStartDay; m.workLimitEnabled = r.workLimitEnabled; m.weeklyLimitMinutes = r.weeklyLimitMinutes; m.rollingSevenDayCheckEnabled = r.rollingSevenDayCheckEnabled; m.cautionMinutes = r.cautionMinutes; m.warningMinutes = r.warningMinutes; m.disclaimerAcceptedAt = r.disclaimerAcceptedAt; m.onboardingCompleted = r.onboardingCompleted; m.biometricLockEnabled = r.biometricLockEnabled ?? false; context.insert(m) }
         payload.jobs.forEach { r in
             let m = Job(displayName: r.displayName, colorHex: r.colorHex)
             m.id = r.id; m.employerName = r.employerName; m.locationName = r.locationName; m.address = r.address; m.prefectureCode = r.prefectureCode
@@ -199,5 +210,54 @@ struct SettingsView: View {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent("before-restore-\(Date().ISO8601Format()).json")
         try data.write(to: url, options: [.atomic, .completeFileProtection])
+    }
+
+    private func currencyDescription(_ code: String) -> String {
+        let validated = CurrencyCatalog.validated(code)
+        return "\(CurrencyCatalog.localizedName(for: validated, locale: locale)) (\(validated))"
+    }
+}
+
+private struct CurrencySelectionView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @Binding var selection: String
+    @State private var searchText = ""
+
+    private var visibleCodes: [String] {
+        guard !searchText.isEmpty else { return CurrencyCatalog.allCodes }
+        return CurrencyCatalog.allCodes.filter { code in
+            code.localizedCaseInsensitiveContains(searchText)
+                || CurrencyCatalog.localizedName(for: code, locale: locale).localizedCaseInsensitiveContains(searchText)
+        }
+    }
+
+    var body: some View {
+        List(visibleCodes, id: \.self) { code in
+            Button {
+                selection = code
+                dismiss()
+            } label: {
+                HStack(spacing: 12) {
+                    Text(CurrencyCatalog.symbol(for: code, locale: locale))
+                        .font(.headline.monospacedDigit())
+                        .frame(width: 42)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(CurrencyCatalog.localizedName(for: code, locale: locale))
+                            .foregroundStyle(.primary)
+                        Text(code).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if code == CurrencyCatalog.validated(selection) {
+                        Image(systemName: "checkmark").foregroundStyle(.tint)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("settings.currency.\(code)")
+        }
+        .navigationTitle("settings.currency")
+        .searchable(text: $searchText, prompt: "settings.currency.search")
     }
 }

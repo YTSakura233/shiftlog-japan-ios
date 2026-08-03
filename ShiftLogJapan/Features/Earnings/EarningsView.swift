@@ -59,6 +59,14 @@ struct EarningsView: View {
     @State private var monthlyReportFilename = "ShiftLog-Monthly.pdf"
     @State private var reportMessage: String?
 
+    private var currencyCode: String {
+        CurrencyCatalog.validated(settings.first?.currencyCode ?? AppConfiguration.defaultCurrencyCode)
+    }
+
+    private func money(_ amount: Decimal) -> String {
+        CurrencyFormatter.string(amount, code: currencyCode, locale: locale)
+    }
+
     private var interval: DateInterval {
         let calendar = Calendar.current
         switch range {
@@ -99,7 +107,8 @@ struct EarningsView: View {
                 premiums: ModelAdapters.premiumSpecs(for: shift.jobID, on: start, rules: premiumRules),
                 transport: shift.transportAmount, bonus: shift.bonusAmount, deduction: shift.deductionAmount,
                 roundingInterval: job.roundingIntervalMinutes, roundingDirection: job.roundingDirection,
-                wageRoundingUnit: job.wageRoundingUnit
+                wageRoundingUnit: job.wageRoundingUnit,
+                currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale)
             )
             return result.map { (shift, $0) }
         }
@@ -138,7 +147,7 @@ struct EarningsView: View {
                     controls
                     totals
                     if !calculations.isEmpty { jobChart; details }
-                    else { ContentUnavailableView("earnings.empty", systemImage: "yensign.circle", description: Text("earnings.empty.description")) }
+                    else { ContentUnavailableView("earnings.empty", systemImage: "banknote", description: Text("earnings.empty.description")) }
                     paymentsSection
                 }.padding()
             }
@@ -234,8 +243,8 @@ struct EarningsView: View {
         let minutes = calculations.reduce(0) { $0 + $1.1.effectiveMinutes }
         return VStack(alignment: .leading, spacing: 12) {
             Text(source == .scheduled ? "earnings.estimated" : "earnings.actualEstimate").font(.caption).foregroundStyle(.secondary)
-            Text(CurrencyFormatter.string(total)).font(.system(.largeTitle, design: .rounded).bold().monospacedDigit())
-            HStack { earningMetric("earnings.labor", CurrencyFormatter.string(labor)); earningMetric("shift.transport", CurrencyFormatter.string(transport)); earningMetric("earnings.hours", DurationFormatter.string(minutes: minutes)) }
+            Text(money(total)).font(.system(.largeTitle, design: .rounded).bold().monospacedDigit())
+            HStack { earningMetric("earnings.labor", money(labor)); earningMetric("shift.transport", money(transport)); earningMetric("earnings.hours", DurationFormatter.string(minutes: minutes)) }
             Text("disclaimer.estimate").font(.caption).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading).appCard()
     }
@@ -259,9 +268,9 @@ struct EarningsView: View {
             Text("earnings.detail").font(.headline)
             ForEach(calculations, id: \.0.id) { shift, calc in
                 VStack(alignment: .leading, spacing: 5) {
-                    HStack { Text(jobs.first { $0.id == shift.jobID }?.displayName ?? String(localized: "job.unknown")); Spacer(); Text(CurrencyFormatter.string(calc.total)).font(.headline.monospacedDigit()) }
+                    HStack { Text(jobs.first { $0.id == shift.jobID }?.displayName ?? String(localized: "job.unknown")); Spacer(); Text(money(calc.total)).font(.headline.monospacedDigit()) }
                     Text(shift.scheduledStart, format: .dateTime.month().day().hour().minute()).font(.subheadline)
-                    Text(String(format: String(localized: "earnings.breakdown"), CurrencyFormatter.string(calc.baseWage), CurrencyFormatter.string(calc.premiumWage), CurrencyFormatter.string(calc.transport))).font(.caption).foregroundStyle(.secondary)
+                    Text(String(format: String(localized: "earnings.breakdown"), money(calc.baseWage), money(calc.premiumWage), money(calc.transport))).font(.caption).foregroundStyle(.secondary)
                     if !calc.appliedRuleNames.isEmpty { Label(calc.appliedRuleNames.joined(separator: ", "), systemImage: "moon.stars").font(.caption).foregroundStyle(.secondary) }
                 }.padding(.vertical, 7)
                 Divider()
@@ -278,7 +287,7 @@ struct EarningsView: View {
                 HStack {
                     VStack(alignment: .leading) { Text(jobs.first { $0.id == payment.jobID }?.displayName ?? String(localized: "job.unknown")); Text(payment.periodStart...payment.periodEnd).font(.caption).foregroundStyle(.secondary) }
                     Spacer()
-                    Text(payment.receivedAmount.map(CurrencyFormatter.string) ?? "—").font(.headline.monospacedDigit())
+                    Text(payment.receivedAmount.map(money) ?? "—").font(.headline.monospacedDigit())
                 }.padding(.vertical, 5)
             }
         }.appCard()
@@ -308,7 +317,8 @@ struct EarningsView: View {
             breaks: breaks,
             rates: rates,
             premiumRules: premiumRules,
-            payments: payments
+            payments: payments,
+            currencyCode: currencyCode
         )
         let data = MonthlyReportService.render(report)
         guard !data.isEmpty else {
@@ -324,8 +334,10 @@ struct EarningsView: View {
 struct PaymentEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
+    @Environment(\.locale) private var locale
     @Query private var jobs: [Job]
     @Query private var shifts: [Shift]
+    @Query private var settings: [UserSettings]
     let defaultInterval: DateInterval
     @State private var jobID: UUID?
     @State private var start: Date
@@ -342,6 +354,14 @@ struct PaymentEditorView: View {
     @State private var notes = ""
     @State private var issues: [FormIssue] = []
 
+    private var currencyCode: String {
+        CurrencyCatalog.validated(settings.first?.currencyCode ?? AppConfiguration.defaultCurrencyCode)
+    }
+
+    private func money(_ amount: Decimal) -> String {
+        CurrencyFormatter.string(amount, code: currencyCode, locale: locale)
+    }
+
     init(defaultInterval: DateInterval, selectedJobID: UUID?) {
         self.defaultInterval = defaultInterval
         _jobID = State(initialValue: selectedJobID); _start = State(initialValue: defaultInterval.start); _end = State(initialValue: defaultInterval.end.addingTimeInterval(-1))
@@ -355,7 +375,7 @@ struct PaymentEditorView: View {
                 if let issue = issues.first(where: { $0.fieldID == "payment.field.job" }) { InlineFieldError(message: issue.message) }
                 DatePicker("range.start", selection: $start, displayedComponents: .date)
                 DatePicker("range.end", selection: $end, in: start..., displayedComponents: .date)
-                Stepper(value: $gross, in: 0...10_000_000, step: 100) { LabeledContent("payment.gross", value: CurrencyFormatter.string(Decimal(gross))) }
+                Stepper(value: $gross, in: 0...10_000_000, step: inputStep) { LabeledContent("payment.gross", value: money(Decimal(gross))) }
                 Section("payment.deductions") {
                     moneyStepper("payment.incomeTax", value: $incomeTax)
                     moneyStepper("payment.employmentInsurance", value: $employmentInsurance)
@@ -363,14 +383,14 @@ struct PaymentEditorView: View {
                     moneyStepper("payment.pension", value: $pension)
                     moneyStepper("payment.residentTax", value: $residentTax)
                     moneyStepper("payment.otherDeductions", value: $otherDeductions)
-                    LabeledContent("payment.deductions", value: CurrencyFormatter.string(Decimal(totalDeductions)))
+                    LabeledContent("payment.deductions", value: money(Decimal(totalDeductions)))
                 }
-                Stepper(value: $received, in: 0...10_000_000, step: 100) { LabeledContent("payment.received", value: CurrencyFormatter.string(Decimal(received))) }
+                Stepper(value: $received, in: 0...10_000_000, step: inputStep) { LabeledContent("payment.received", value: money(Decimal(received))) }
                 DatePicker("payment.receivedDate", selection: $receivedDate, displayedComponents: .date)
                 TextField("shift.notes", text: $notes, axis: .vertical)
-                LabeledContent("payment.estimated", value: CurrencyFormatter.string(estimatedLabor + estimatedTransport))
+                LabeledContent("payment.estimated", value: money(estimatedLabor + estimatedTransport))
                 LabeledContent("payment.includedShifts", value: "\(includedShifts.count)")
-                if gross > 0 { LabeledContent("payment.difference", value: CurrencyFormatter.string(Decimal(received - (gross - totalDeductions)))) }
+                if gross > 0 { LabeledContent("payment.difference", value: money(Decimal(received - (gross - totalDeductions)))) }
                 Text("disclaimer.payment").font(.caption).foregroundStyle(.secondary)
             }
             .navigationTitle("payment.add").navigationBarTitleDisplayMode(.inline)
@@ -403,9 +423,13 @@ struct PaymentEditorView: View {
         incomeTax + employmentInsurance + healthInsurance + pension + residentTax + otherDeductions
     }
 
+    private var inputStep: Int {
+        CurrencyFormatter.inputStep(code: currencyCode, wholeUnitStep: 100, locale: locale)
+    }
+
     private func moneyStepper(_ key: String, value: Binding<Int>) -> some View {
-        Stepper(value: value, in: 0...10_000_000, step: 100) {
-            LabeledContent(LocalizedStringKey(key), value: CurrencyFormatter.string(Decimal(value.wrappedValue)))
+        Stepper(value: value, in: 0...10_000_000, step: inputStep) {
+            LabeledContent(LocalizedStringKey(key), value: money(Decimal(value.wrappedValue)))
         }
     }
 

@@ -1,8 +1,57 @@
 import Foundation
 
 enum CurrencyFormatter {
-    static func string(_ amount: Decimal) -> String {
-        amount.formatted(.currency(code: AppConfiguration.currencyCode).precision(.fractionLength(0)))
+    static func string(
+        _ amount: Decimal,
+        code: String = AppConfiguration.defaultCurrencyCode,
+        locale: Locale = .current
+    ) -> String {
+        let currencyCode = CurrencyCatalog.validated(code)
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .currency
+        formatter.currencyCode = currencyCode
+        return formatter.string(from: NSDecimalNumber(decimal: amount))
+            ?? "\(currencyCode) \(NSDecimalNumber(decimal: amount).stringValue)"
+    }
+
+    static func fractionDigits(code: String, locale: Locale = .current) -> Int {
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .currency
+        formatter.currencyCode = CurrencyCatalog.validated(code)
+        return formatter.maximumFractionDigits
+    }
+
+    static func inputStep(code: String, wholeUnitStep: Int, locale: Locale = .current) -> Int {
+        fractionDigits(code: code, locale: locale) > 0 ? 1 : wholeUnitStep
+    }
+}
+
+enum CurrencyCatalog {
+    private static let preferredCodes = ["JPY", "CNY", "USD", "EUR", "KRW", "TWD", "HKD", "GBP", "CAD", "AUD", "SGD"]
+    private static let supportedCodes = Set(Locale.commonISOCurrencyCodes)
+
+    static let allCodes: [String] = {
+        let remaining = supportedCodes.subtracting(preferredCodes).sorted()
+        return preferredCodes.filter(supportedCodes.contains) + remaining
+    }()
+
+    static func validated(_ code: String) -> String {
+        let normalized = code.uppercased()
+        return supportedCodes.contains(normalized) ? normalized : AppConfiguration.defaultCurrencyCode
+    }
+
+    static func localizedName(for code: String, locale: Locale) -> String {
+        locale.localizedString(forCurrencyCode: validated(code)) ?? validated(code)
+    }
+
+    static func symbol(for code: String, locale: Locale) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .currency
+        formatter.currencyCode = validated(code)
+        return formatter.currencySymbol ?? validated(code)
     }
 }
 

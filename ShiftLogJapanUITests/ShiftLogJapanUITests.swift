@@ -127,6 +127,21 @@ import XCTest
         XCTAssertTrue(app.buttons["vacation.add"].waitForExistence(timeout: 2))
     }
 
+    func testCurrencyCanBeChangedFromSettings() {
+        let app = launch()
+        app.tabBars.buttons.element(boundBy: 3).tap()
+
+        let currency = app.buttons["settings.currency"]
+        XCTAssertTrue(currency.waitForExistence(timeout: 3))
+        currency.tap()
+
+        let cny = app.buttons["settings.currency.CNY"]
+        XCTAssertTrue(cny.waitForExistence(timeout: 3))
+        cny.tap()
+        XCTAssertTrue(currency.waitForExistence(timeout: 3))
+        XCTAssertTrue(currency.label.contains("CNY"))
+    }
+
     func testCalendarDayOpensDetailAndUsesSingleDayEditor() {
         let app = launch()
         let todayID = calendarDayID(Date())

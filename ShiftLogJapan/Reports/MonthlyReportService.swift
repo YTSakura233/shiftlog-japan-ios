@@ -36,6 +36,7 @@ struct MonthlyReport: Equatable, Sendable {
     let month: Date
     let generatedAt: Date
     let localeIdentifier: String
+    let currencyCode: String
     let sourceTitle: String
     let jobSummaries: [MonthlyReportJobSummary]
     let shifts: [MonthlyReportShiftRow]
@@ -81,6 +82,7 @@ enum MonthlyReportService {
         rates: [WageRate],
         premiumRules: [PremiumRule],
         payments: [Payment],
+        currencyCode: String = AppConfiguration.defaultCurrencyCode,
         calendar: Calendar = .current,
         generatedAt: Date = Date()
     ) -> MonthlyReport {
@@ -113,6 +115,7 @@ enum MonthlyReportService {
                         roundingInterval: job.roundingIntervalMinutes,
                         roundingDirection: job.roundingDirection,
                         wageRoundingUnit: job.wageRoundingUnit,
+                        currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale),
                         calendar: calendar
                       ) else { return nil }
                 return (
@@ -165,6 +168,7 @@ enum MonthlyReportService {
             month: start,
             generatedAt: generatedAt,
             localeIdentifier: locale.identifier,
+            currencyCode: CurrencyCatalog.validated(currencyCode),
             sourceTitle: source.localizedTitle(locale: locale),
             jobSummaries: jobSummaries,
             shifts: rows.map(\.1),
@@ -290,7 +294,7 @@ enum MonthlyReportService {
             let cardGap: CGFloat = 10
             let cardWidth = (contentWidth - cardGap * 2) / 3
             let cards = [
-                (localized("report.total", defaultValue: "Estimated total", report: report), currency(report.totalAmount, locale: locale)),
+                (localized("report.total", defaultValue: "Estimated total", report: report), currency(report.totalAmount, report: report)),
                 (localized("earnings.hours", defaultValue: "Hours", report: report), duration(report.totalMinutes)),
                 (localized("report.shifts", defaultValue: "Shifts", report: report), "\(report.shifts.count)")
             ]
@@ -324,9 +328,9 @@ enum MonthlyReportService {
                         (job.jobName, 128, .left),
                         ("\(job.shiftCount)", 47, .right),
                         (duration(job.minutes), 60, .right),
-                        (currency(job.baseWage, locale: locale), 78, .right),
-                        (currency(job.premiumWage, locale: locale), 78, .right),
-                        (currency(job.total, locale: locale), contentWidth - 391, .right)
+                        (currency(job.baseWage, report: report), 78, .right),
+                        (currency(job.premiumWage, report: report), 78, .right),
+                        (currency(job.total, report: report), contentWidth - 391, .right)
                     ]
                     for (value, width, alignment) in values {
                         _ = drawText(value, x: x, y: y + 6, width: width - 8, font: .systemFont(ofSize: 9.5, weight: alignment == .left ? .medium : .regular), alignment: alignment, maxHeight: 16)
@@ -362,7 +366,7 @@ enum MonthlyReportService {
                         (shift.jobName, 132, .left),
                         (timeRange(shift.start, shift.end, locale: locale), 116, .left),
                         (duration(shift.minutes), 62, .right),
-                        (currency(shift.total, locale: locale), contentWidth - 392, .right)
+                        (currency(shift.total, report: report), contentWidth - 392, .right)
                     ]
                     for (value, width, alignment) in values {
                         _ = drawText(value, x: x, y: y + 6, width: width - 8, font: .systemFont(ofSize: 9), alignment: alignment, maxHeight: 15)
@@ -390,9 +394,9 @@ enum MonthlyReportService {
                     let values: [(String, CGFloat, NSTextAlignment)] = [
                         (payment.jobName, 125, .left),
                         (period, 130, .left),
-                        (payment.gross.map { currency($0, locale: locale) } ?? "-", 85, .right),
-                        (currency(payment.deductions, locale: locale), 80, .right),
-                        (payment.received.map { currency($0, locale: locale) } ?? "-", contentWidth - 420, .right)
+                        (payment.gross.map { currency($0, report: report) } ?? "-", 85, .right),
+                        (currency(payment.deductions, report: report), 80, .right),
+                        (payment.received.map { currency($0, report: report) } ?? "-", contentWidth - 420, .right)
                     ]
                     for (value, width, alignment) in values {
                         _ = drawText(value, x: x, y: y + 6, width: width - 8, font: .systemFont(ofSize: 9), alignment: alignment, maxHeight: 15)
@@ -425,13 +429,12 @@ enum MonthlyReportService {
         AppLocalization.string(key, defaultValue: defaultValue, locale: Locale(identifier: report.localeIdentifier))
     }
 
-    private static func currency(_ amount: Decimal, locale: Locale) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = AppConfiguration.currencyCode
-        formatter.maximumFractionDigits = 0
-        formatter.locale = locale
-        return formatter.string(from: NSDecimalNumber(decimal: amount)) ?? "¥0"
+    private static func currency(_ amount: Decimal, report: MonthlyReport) -> String {
+        CurrencyFormatter.string(
+            amount,
+            code: report.currencyCode,
+            locale: Locale(identifier: report.localeIdentifier)
+        )
     }
 
     private static func duration(_ minutes: Int) -> String {

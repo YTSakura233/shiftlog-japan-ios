@@ -46,7 +46,7 @@ struct MainTabView: View {
 
     private var widgetSnapshotVersion: Int {
         var hasher = Hasher()
-        settings.forEach { hasher.combine($0.localeCode); hasher.combine($0.updatedAt) }
+        settings.forEach { hasher.combine($0.localeCode); hasher.combine($0.currencyCode); hasher.combine($0.updatedAt) }
         jobs.forEach { hasher.combine($0.id); hasher.combine($0.displayName); hasher.combine($0.colorHex); hasher.combine($0.updatedAt) }
         shifts.forEach { hasher.combine($0.id); hasher.combine($0.updatedAt); hasher.combine($0.isDeleted) }
         breaks.forEach { hasher.combine($0.id); hasher.combine($0.start); hasher.combine($0.end) }
@@ -56,7 +56,7 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             CalendarDashboardView().tabItem { Label("tab.calendar", systemImage: "calendar") }.tag(0)
-            EarningsView().tabItem { Label("tab.earnings", systemImage: "yensign.circle") }.tag(1)
+            EarningsView().tabItem { Label("tab.earnings", systemImage: "banknote") }.tag(1)
             JobsView().tabItem { Label("tab.jobs", systemImage: "briefcase") }.tag(2)
             SettingsView().tabItem { Label("tab.me", systemImage: "person.crop.circle") }.tag(3)
         }

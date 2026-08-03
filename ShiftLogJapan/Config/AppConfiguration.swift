@@ -1,7 +1,7 @@
 import Foundation
 
 enum AppConfiguration {
-    static let currencyCode = "JPY"
+    static let defaultCurrencyCode = "JPY"
     static let calendarTitle = "勤记"
     static let legacyCalendarTitles: Set<String> = ["ShiftLog"]
     static let appGroupIdentifier = "group.com.example.shiftlogjapan"

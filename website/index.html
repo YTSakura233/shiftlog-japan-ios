@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f4f3ee">
-  <meta name="description" content="勤记：为在日留学生和外国劳动者设计的本地优先班次、工时与工资管理 App。">
+  <meta name="description" content="勤记：为在日留学生和外国劳动者设计的本地优先班次、工时与多币种工资管理 App。">
   <meta property="og:title" content="勤记 · 在日排班与收入记录">
   <meta property="og:description" content="多份工作，一本清楚的账。班次、工资和每周工时，安心放在一个地方。">
   <meta property="og:type" content="website">
@@ -143,11 +143,12 @@
             <div class="feature-copy">
               <span class="feature-number">02</span>
               <h3 data-i18n="f2Title">工资怎么算，明明白白</h3>
-              <p data-i18n="f2Body">按日、周、月或工资周期估算，分开显示基本工资、深夜加成、交通费和扣减，再与工资单和实际到账核对。</p>
+              <p data-i18n="f2Body">按日、周、月或工资周期估算，分开显示基本工资、深夜加成、交通费和扣减；币种也能按自己的工作情况随时选择。</p>
             </div>
             <div class="money-art" aria-hidden="true">
               <small data-i18n="estimated">本月计划预计</small>
               <strong>JP¥ 38,925</strong>
+              <div class="currency-chips"><span class="is-current">JPY</span><span>CNY</span><span>USD</span><span>EUR</span><span>＋</span></div>
               <div class="money-bars"><i style="--h:72%"></i><i style="--h:48%"></i><i style="--h:84%"></i><i style="--h:61%"></i></div>
               <div class="money-legend"><span><b></b>便利店</span><span><b></b>餐厅</span></div>
             </div>
@@ -238,10 +239,13 @@
     <section class="languages section" aria-labelledby="languages-title">
       <div class="shell language-panel reveal">
         <div>
-          <p class="section-kicker" data-i18n="languageKicker">熟悉的语言，更少的误解</p>
-          <h2 id="languages-title" data-i18n="languageTitle">简体中文 · 繁體中文 · 日本語 · English</h2>
+          <p class="section-kicker" data-i18n="languageKicker">语言和币种，由你决定</p>
+          <h2 id="languages-title" data-i18n="languageTitle">简体中文 · 繁體中文<br>日本語 · English</h2>
+          <div class="currency-cloud" aria-label="Supported currency examples">
+            <span>JPY</span><span>CNY</span><span>USD</span><span>EUR</span><span>KRW</span><span>TWD</span><span>HKD</span><span>GBP</span><span>＋</span>
+          </div>
         </div>
-        <p data-i18n="languageBody">从首次设置到工资单常见词汇，App 界面支持四种语言。你可以随时切换，不必重新开始。</p>
+        <p data-i18n="languageBody">App 界面支持四种语言，并可搜索选择常用及更多 ISO 币种。修改后，工资、收入、日历详情和 PDF 月报都会使用新币种显示；已有金额不会被擅自按汇率换算。</p>
       </div>
     </section>
 
@@ -261,7 +265,7 @@
                 <path fill="currentColor" d="M38.4 25.5c0-5.4 4.4-8 4.6-8.1-2.5-3.7-6.5-4.2-7.9-4.3-3.4-.3-6.6 2-8.3 2-1.8 0-4.5-2-7.4-1.9-3.8.1-7.4 2.2-9.4 5.5-4 7-.9 17.4 2.9 23.1 1.9 2.8 4.2 5.9 7.2 5.8 2.9-.1 4-1.9 7.5-1.9 3.5 0 4.5 1.9 7.6 1.8 3.1-.1 5.1-2.8 7-5.6 2.2-3.2 3.1-6.3 3.1-6.5-.1 0-6.9-2.7-6.9-9.9Z"/>
               </svg>
             </span>
-            <span><small>iOS</small><strong data-i18n="iosPreparing">首发准备中</strong></span>
+            <span><small>iOS · v1.2.0</small><strong data-i18n="iosPreparing">首发准备中</strong></span>
             <i data-i18n="soonBadge">即将上线</i>
           </div>
           <div class="platform-card platform-android">

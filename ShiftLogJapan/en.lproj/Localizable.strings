@@ -20,6 +20,7 @@
 "earnings.range" = "Range"; "earnings.source" = "Time source"; "earnings.job" = "Filter job"; "earnings.empty" = "No shifts to total"; "earnings.empty.description" = "Change the range or add a shift."; "earnings.estimated" = "Scheduled estimate"; "earnings.actualEstimate" = "Actual-time gross estimate"; "earnings.labor" = "Labor wage"; "earnings.hours" = "Effective hours"; "earnings.byJob" = "Earnings by job"; "earnings.detail" = "Calculation details"; "earnings.breakdown" = "Base %@ · Premium %@ · Transport %@";
 "payment.add" = "Record payment"; "payment.records" = "Payments"; "payment.empty" = "No payments recorded"; "payment.gross" = "Payslip gross"; "payment.deductions" = "Total deductions"; "payment.received" = "Amount received"; "payment.receivedDate" = "Received date"; "payment.difference" = "Recorded difference";
 "settings.rules" = "Work-hour rules"; "settings.language" = "Language"; "settings.permissions" = "System access"; "settings.notifications" = "Enable notifications"; "settings.calendar" = "Allow system calendar"; "settings.calendar.syncNow" = "Sync enabled shifts now"; "settings.data" = "Data"; "settings.backup.export" = "Export local JSON backup"; "settings.backup.restore" = "Restore from JSON"; "settings.csv" = "Export shift CSV"; "settings.demo.load" = "Load demo data"; "settings.deleteAll" = "Delete all data"; "settings.delete.confirm" = "This deletes all local jobs, shifts, and wage records. Continue?";
+"settings.display" = "Language and currency"; "settings.currency" = "Currency"; "settings.currency.search" = "Search currencies"; "settings.currency.note" = "Changing the currency changes labels and number formatting only. Existing amounts are not converted.";
 "settings.privacy" = "Privacy"; "privacy.local" = "Data stays on this device"; "privacy.noTracking" = "No networking SDK, ads, analytics, or tracking"; "privacy.detail" = "Except when you explicitly open GitHub or the website, the app's core features make no network requests. Shifts, pay, documents, OCR, backups, PDFs, reminders, and widgets all work offline."; "settings.about" = "About"; "settings.version" = "Version"; "settings.offlineReady" = "All core features work offline";
 "launch.subtitle" = "Every shift, clearly remembered.";
 "support.links.title" = "Links and support";
@@ -80,14 +81,14 @@
 "calendar.limit.kind.week" = "Week";
 "calendar.limit.kind.rolling" = "Rolling 7 days";
 "job.hourly.placeholder" = "For example, 1,200";
-"job.hourly.unit" = "JPY/hour";
+"job.hourly.unit" = "JPY/hour"; "job.hourly.unit.format" = "%@/hour";
 "job.hourly.large.title" = "Confirm hourly wage";
 "job.hourly.large.message" = "This is much higher than a typical hourly wage. Check that no extra digits were entered.";
 "job.hourly.large.confirm" = "Confirm and save";
 "error.job.name.required" = "Enter a job name.";
 "error.job.wage.required" = "Enter an hourly wage.";
 "error.job.wage.positive" = "The hourly wage must be greater than zero.";
-"error.job.wage.invalid" = "Enter a whole-yen amount. Grouping separators are allowed.";
+"error.job.wage.invalid" = "Enter a valid amount using no more decimal places than the selected currency supports.";
 "range.payPeriod" = "Pay period";
 "period.week.title" = "Week %2$@ of %1$@";
 "period.range" = "(%1$@ – %2$@)";
@@ -126,6 +127,7 @@
 "payment.otherDeductions" = "Other deductions";
 "job.prefecture" = "Prefecture";
 "minimumWage.selectPrefecture" = "Select the workplace prefecture to check the regional minimum wage.";
+"minimumWage.currencyUnavailable" = "Japan's bundled minimum-wage reference is shown only when the currency is JPY.";
 "minimumWage.unavailable" = "No bundled minimum-wage version is available for this date.";
 "minimumWage.stale" = "The bundled minimum-wage data is past its review window. The app does not update it over the network, so treat it as a cautious reference.";
 "minimumWage.below" = "The hourly wage is below the regional reference minimum of %@ and may need review.";

@@ -481,7 +481,9 @@ final class CalculationEngineTests: XCTestCase {
         XCTAssertEqual(RecurrenceSeriesEngine.targetIDs(occurrences: occurrences, anchorID: anchor.id, scope: .entireSeries), [first.id, anchor.id, last.id])
     }
 
-    func testBackupVersionFourRoundTripsAndVersionOneStillDecodes() throws {
+    func testBackupVersionFiveRoundTripsCurrencyAndVersionOneStillDecodes() throws {
+        let settings = UserSettings()
+        settings.currencyCode = "CNY"
         let job = Job(displayName: "Legacy Job", hourlyAmount: 1_200)
         job.payPeriodKindRaw = PayPeriodKind.biweekly.rawValue
         job.payPeriodAnchor = date(2026, 7, 6, 0)
@@ -497,7 +499,7 @@ final class CalculationEngineTests: XCTestCase {
             allowedMinutesPerSevenDays: 2_400
         )
         let encoded = try BackupService.encode(
-            settings: [],
+            settings: [settings],
             jobs: [job],
             rates: [],
             rules: [],
@@ -507,7 +509,8 @@ final class CalculationEngineTests: XCTestCase {
             vacationPeriods: [vacation]
         )
         let current = try BackupService.decode(encoded)
-        XCTAssertEqual(current.version, 4)
+        XCTAssertEqual(current.version, 5)
+        XCTAssertEqual(current.settings.first?.currencyCode, "CNY")
         XCTAssertEqual(current.jobs.first?.payPeriodKindRaw, PayPeriodKind.biweekly.rawValue)
         XCTAssertEqual(current.payments.first?.incomeTax, 300)
         XCTAssertEqual(current.payments.first?.includedShiftIDsCSV, payment.includedShiftIDsCSV)
@@ -526,6 +529,9 @@ final class CalculationEngineTests: XCTestCase {
         root.removeValue(forKey: "documents")
         root.removeValue(forKey: "credentialReminders")
         root.removeValue(forKey: "vacationPeriods")
+        var legacySettings = try XCTUnwrap(root["settings"] as? [[String: Any]])
+        legacySettings[0].removeValue(forKey: "currencyCode")
+        root["settings"] = legacySettings
         var jobs = try XCTUnwrap(root["jobs"] as? [[String: Any]])
         ["payPeriodKindRaw", "payWeekStartDay", "payWeekday", "payPeriodAnchor", "payReminderEnabled", "payReminderDaysBefore", "shiftEndReminderEnabled"].forEach { jobs[0].removeValue(forKey: $0) }
         root["jobs"] = jobs
@@ -535,6 +541,7 @@ final class CalculationEngineTests: XCTestCase {
 
         let decoded = try BackupService.decode(JSONSerialization.data(withJSONObject: root))
         XCTAssertEqual(decoded.version, 1)
+        XCTAssertNil(decoded.settings.first?.currencyCode)
         XCTAssertNil(decoded.jobs.first?.payPeriodKindRaw)
         XCTAssertNil(decoded.payments.first?.otherDeductions)
         XCTAssertNil(decoded.vacationPeriods)
@@ -644,6 +651,29 @@ final class CalculationEngineTests: XCTestCase {
         XCTAssertThrowsError(try WageInputParser.parseJPY("0")) { XCTAssertEqual($0 as? WageInputError, .nonPositive) }
         XCTAssertThrowsError(try WageInputParser.parseJPY("-1200")) { XCTAssertEqual($0 as? WageInputError, .invalid) }
         XCTAssertThrowsError(try WageInputParser.parseJPY("abc")) { XCTAssertEqual($0 as? WageInputError, .invalid) }
+    }
+
+    func testCurrencyInputAndFormattingFollowSelectedCurrency() throws {
+        XCTAssertEqual(try WageInputParser.parse("12.50", currencyCode: "USD"), Decimal(string: "12.5"))
+        XCTAssertThrowsError(try WageInputParser.parse("12.50", currencyCode: "JPY"))
+        XCTAssertEqual(CurrencyFormatter.fractionDigits(code: "JPY", locale: Locale(identifier: "en_US")), 0)
+        XCTAssertEqual(CurrencyFormatter.fractionDigits(code: "USD", locale: Locale(identifier: "en_US")), 2)
+        XCTAssertEqual(CurrencyFormatter.string(1_234, code: "JPY", locale: Locale(identifier: "en_US")), "¥1,234")
+        XCTAssertEqual(CurrencyFormatter.string(Decimal(string: "1234.5")!, code: "USD", locale: Locale(identifier: "en_US")), "$1,234.50")
+        XCTAssertEqual(CurrencyFormatter.inputStep(code: "JPY", wholeUnitStep: 50), 50)
+        XCTAssertEqual(CurrencyFormatter.inputStep(code: "USD", wholeUnitStep: 50), 1)
+        XCTAssertEqual(CurrencyCatalog.validated("not-a-currency"), "JPY")
+    }
+
+    func testCurrencyFractionDigitsArePreservedDuringWageCalculation() throws {
+        let result = try CalculationEngine.calculate(
+            start: date(9), end: date(10), breaks: [],
+            hourlyRate: Decimal(string: "12.50")!, premiums: [],
+            currencyFractionDigits: 2,
+            calendar: calendar
+        )
+        XCTAssertEqual(result.baseWage, Decimal(string: "12.50"))
+        XCTAssertEqual(result.total, Decimal(string: "12.50"))
     }
 
     func testWageHistorySelectsRateEffectiveOnShiftDate() {
@@ -827,6 +857,7 @@ final class CalculationEngineTests: XCTestCase {
             month: date(2026, 7, 1, 0),
             generatedAt: date(2026, 7, 16, 12),
             localeIdentifier: "zh-Hant",
+            currencyCode: "JPY",
             sourceTitle: "排班",
             jobSummaries: [
                 MonthlyReportJobSummary(

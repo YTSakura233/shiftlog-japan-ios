@@ -106,14 +106,32 @@ import XCTest
         XCTAssertTrue(app.descendants(matching: .any)["shift.break.scheduled.1"].waitForExistence(timeout: 4))
     }
 
+    func testShiftStartTimeUsesHourAndMinuteWheel() {
+        let app = launch()
+        app.buttons["shift.add"].tap()
+
+        let start = app.descendants(matching: .any)["shift.start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 2))
+        let chip = start.buttons["time.chip"]
+        XCTAssertTrue(chip.exists)
+        chip.tap()
+
+        let hourWheel = app.pickerWheels.element(boundBy: 0)
+        let minuteWheel = app.pickerWheels.element(boundBy: 1)
+        XCTAssertTrue(minuteWheel.waitForExistence(timeout: 2))
+        hourWheel.adjust(toPickerWheelValue: "10")
+        minuteWheel.adjust(toPickerWheelValue: "37")
+        XCTAssertEqual(chip.value as? String, "10:37")
+    }
+
     func testShiftEndRouteOpensActualWorkConfirmation() {
         let app = launch(shiftConfirmation: true)
 
         XCTAssertTrue(app.navigationBars["Confirm work record"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.switches["shift.actual.confirmed"].waitForExistence(timeout: 2))
         XCTAssertEqual(app.switches["shift.actual.confirmed"].value as? String, "1")
-        XCTAssertTrue(app.datePickers["shift.actual.start"].exists)
-        XCTAssertTrue(app.datePickers["shift.actual.end"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["shift.actual.start"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["shift.actual.end"].exists)
     }
 
     func testVacationRulesAreReachableFromSettings() {
@@ -152,8 +170,8 @@ import XCTest
         app.buttons["calendar.day.add"].tap()
         XCTAssertTrue(app.switches["shift.crossDay"].waitForExistence(timeout: 2))
         XCTAssertEqual(app.switches["shift.crossDay"].value as? String, "0")
-        XCTAssertTrue(app.datePickers["shift.start"].exists)
-        XCTAssertTrue(app.datePickers["shift.end"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["shift.start"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["shift.end"].exists)
     }
 
     func testExceededHourRangeIsMarkedOnCalendar() {
@@ -337,8 +355,11 @@ import XCTest
         let help = app.buttons["需要帮助"]
         XCTAssertTrue(help.waitForExistence(timeout: 3))
         help.tap()
-        XCTAssertTrue(app.staticTexts["官方信息入口"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["工资单常见词汇"].exists)
+        XCTAssertTrue(app.staticTexts["离线参考"].waitForExistence(timeout: 3))
+        // The glossary header is below the fold of a lazy List on smaller screens.
+        let glossary = app.staticTexts["工资单常见词汇"]
+        for _ in 0..<4 where !glossary.exists { app.swipeUp() }
+        XCTAssertTrue(glossary.exists)
     }
 }
 

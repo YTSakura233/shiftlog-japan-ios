@@ -238,3 +238,13 @@
 "risk.vacation.save.message" = "Saving will bring this rolling 7-day period to %@, above your vacation limit of %@. Check your plans and applicable permit conditions.";
 "shift.confirm.title" = "Confirm work record";
 "notification.shiftEnd.unavailable" = "This work record could not be found. It may have been deleted.";
+"duration.hours.format" = "%d h";
+"duration.minutes.format" = "%d min";
+"time.picker.hour" = "Hour";
+"time.picker.minute" = "Minute";
+"time.picker.hint" = "Choose hours and minutes";
+"input.range.format" = "Enter a number from %1$d to %2$d";
+"error.amount.invalid" = "Enter a valid amount";
+"common.days.unit" = "days";
+"shift.repeat.unit" = "times";
+"error.save.title" = "Couldn't save";

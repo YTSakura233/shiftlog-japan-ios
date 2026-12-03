@@ -29,6 +29,7 @@ struct CalendarDashboardView: View {
     @State private var display: CalendarDisplay = .month
     @State private var editingShift: Shift?
     @State private var showingDayDetail = false
+    @State private var showingNewShift = false
 
     private var activeShifts: [Shift] { shifts.filter { !$0.isDeleted && $0.status != .cancelled } }
 
@@ -55,11 +56,44 @@ struct CalendarDashboardView: View {
                     }
                 }.padding()
             }
+            .contentMargins(.bottom, 88, for: .scrollContent)
             .simultaneousGesture(periodSwipeGesture)
+            .overlay(alignment: .bottomTrailing) {
+                addShiftButton
+                    .padding(.trailing, 20)
+                    .padding(.bottom, 16)
+            }
             .navigationTitle("app.name")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("calendar.today") { selectedDate = Date() } } }
             .sheet(item: $editingShift) { ShiftEditorView(shift: $0) }
             .sheet(isPresented: $showingDayDetail) { DayDetailView(date: selectedDate) }
+            .sheet(isPresented: $showingNewShift) { ShiftEditorView(initialDate: selectedDate) }
+        }
+    }
+
+    /// Floating add button. Lives inside the calendar tab's safe area so it always clears the tab bar,
+    /// and uses Liquid Glass on iOS 26 and later.
+    @ViewBuilder private var addShiftButton: some View {
+        let button = Button { showingNewShift = true } label: {
+            Image(systemName: "plus")
+                .font(.title2.weight(.semibold))
+                .frame(width: 32, height: 32)
+        }
+        if #available(iOS 26.0, *) {
+            button
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.circle)
+                .controlSize(.extraLarge)
+                .accessibilityLabel("shift.add")
+                .accessibilityIdentifier("shift.add")
+        } else {
+            button
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.circle)
+                .controlSize(.large)
+                .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
+                .accessibilityLabel("shift.add")
+                .accessibilityIdentifier("shift.add")
         }
     }
 
@@ -689,7 +723,7 @@ struct DayDetailView: View {
             }
             .navigationTitle("calendar.day.detail.title")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("common.close") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { SheetCloseButton { dismiss() } } }
             .sheet(isPresented: $showingNewShift) { ShiftEditorView(initialDate: date) }
             .sheet(item: $editingShift) { ShiftEditorView(shift: $0) }
         }

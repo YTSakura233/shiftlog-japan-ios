@@ -27,12 +27,12 @@ struct CredentialRemindersView: View {
                 }.buttonStyle(.plain)
             }
             .onDelete { offsets in
-                for index in offsets {
-                    let reminder = reminders[index]
-                    Task { await NotificationService.shared.cancelCredentialReminders(reminderID: reminder.id) }
-                    context.delete(reminder)
-                }
-                try? context.save()
+                let removed = offsets.map { reminders[$0] }
+                let removedIDs = removed.map(\.id)
+                removed.forEach(context.delete)
+                // Cancel the reminders only once the delete is stored; on failure the row comes back.
+                guard context.saveReportingFailure(locale: locale, rollbackOnFailure: true) else { return }
+                Task { for id in removedIDs { await NotificationService.shared.cancelCredentialReminders(reminderID: id) } }
             }
         }
         .navigationTitle("credential.title")
@@ -90,8 +90,8 @@ private struct CredentialReminderEditor: View {
             .navigationTitle(reminder == nil ? "credential.add" : "credential.edit")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("common.cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("common.save") { save() } }
+                ToolbarItem(placement: .cancellationAction) { SheetCancelButton { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { SheetConfirmButton { save() } }
             }
         }
     }
@@ -105,16 +105,9 @@ private struct CredentialReminderEditor: View {
         target.notes = notes
         target.enabled = enabled
         target.updatedAt = Date()
-        try? context.save()
-        Task {
-            await NotificationService.shared.scheduleCredentialReminders(
-                reminderID: target.id,
-                dueDate: target.dueDate,
-                daysBefore: target.reminderDays,
-                title: target.type.localizedTitle(locale: locale),
-                enabled: target.enabled
-            )
-        }
+        // Stay on the form when saving fails so the entered details are kept for another try.
+        guard context.saveReportingFailure(locale: locale) else { return }
+        NotificationRescheduler.scheduleCredentialReminder(target, locale: locale)
         dismiss()
     }
 }

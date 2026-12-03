@@ -235,3 +235,13 @@
 "risk.vacation.save.message" = "保存すると連続する 7 日間の勤務は合計 %@ となり、休暇中の上限 %@ を超えます。予定と許可条件を確認してください。";
 "shift.confirm.title" = "勤務記録を確認";
 "notification.shiftEnd.unavailable" = "この勤務記録が見つかりません。削除された可能性があります。";
+"duration.hours.format" = "%d時間";
+"duration.minutes.format" = "%d分";
+"time.picker.hour" = "時";
+"time.picker.minute" = "分";
+"time.picker.hint" = "時と分を選択";
+"input.range.format" = "%1$d〜%2$d の数字を入力してください";
+"error.amount.invalid" = "正しい金額を入力してください";
+"common.days.unit" = "日前";
+"shift.repeat.unit" = "回";
+"error.save.title" = "保存できませんでした";

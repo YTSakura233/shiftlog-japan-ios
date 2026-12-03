@@ -2,6 +2,7 @@ import SwiftData
 import SwiftUI
 
 struct VacationPeriodsView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.modelContext) private var context
     @Query(sort: \VacationPeriod.startDate) private var periods: [VacationPeriod]
     @State private var editingPeriod: VacationPeriod?
@@ -44,7 +45,7 @@ struct VacationPeriodsView: View {
 
     private func delete(at offsets: IndexSet) {
         offsets.map { periods[$0] }.forEach(context.delete)
-        try? context.save()
+        context.saveReportingFailure(locale: locale, rollbackOnFailure: true)
     }
 }
 
@@ -108,15 +109,10 @@ private struct VacationPeriodEditorView: View {
                         .accessibilityIdentifier("vacation.name")
                     DatePicker("vacation.start", selection: $startDate, displayedComponents: .date)
                         .accessibilityIdentifier("vacation.start")
-                    DatePicker("vacation.end", selection: $endDate, displayedComponents: .date)
+                    DatePicker("vacation.end", selection: $endDate, in: startDate..., displayedComponents: .date)
                         .accessibilityIdentifier("vacation.end")
-                    Stepper(value: $allowedMinutesPerSevenDays, in: 0...4_800, step: 60) {
-                        LabeledContent(
-                            "vacation.sevenDayLimit",
-                            value: DurationFormatter.string(minutes: allowedMinutesPerSevenDays)
-                        )
-                    }
-                    .accessibilityIdentifier("vacation.sevenDayLimit")
+                    DurationField("vacation.sevenDayLimit", minutes: $allowedMinutesPerSevenDays, in: 0...4_800)
+                        .accessibilityIdentifier("vacation.sevenDayLimit")
                 }
                 Section {
                     Text("vacation.rule.description")
@@ -124,14 +120,15 @@ private struct VacationPeriodEditorView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .onChange(of: startDate) { _, newStart in if endDate < newStart { endDate = newStart } }
             .navigationTitle(period == nil ? "vacation.add" : "vacation.edit")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("common.cancel") { dismiss() }
+                    SheetCancelButton { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("common.save") { save() }
+                    SheetConfirmButton { save() }
                         .accessibilityIdentifier("vacation.save")
                 }
             }

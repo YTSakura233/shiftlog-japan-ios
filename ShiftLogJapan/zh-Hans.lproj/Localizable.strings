@@ -244,3 +244,13 @@
 "risk.vacation.save.message" = "保存后这段连续 7 天共打工 %@，超过假期上限 %@。请确认你的安排和相关许可条件。";
 "shift.confirm.title" = "确认打工记录";
 "notification.shiftEnd.unavailable" = "找不到这条打工记录，可能已被删除。";
+"duration.hours.format" = "%d 小时";
+"duration.minutes.format" = "%d 分钟";
+"time.picker.hour" = "小时";
+"time.picker.minute" = "分钟";
+"time.picker.hint" = "选择小时和分钟";
+"input.range.format" = "请输入 %1$d 到 %2$d 之间的数字";
+"error.amount.invalid" = "请输入有效金额";
+"common.days.unit" = "天";
+"shift.repeat.unit" = "次";
+"error.save.title" = "无法保存";

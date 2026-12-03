@@ -42,6 +42,26 @@ enum ShiftDateLinker {
         (start, replacingDay(of: end, with: start, calendar: calendar))
     }
 
+    /// Replaces the clock time of `date`, keeping its day and zeroing seconds.
+    static func settingTime(hour: Int, minute: Int, of date: Date, calendar: Calendar = .current) -> Date {
+        var components = calendar.dateComponents([.era, .year, .month, .day], from: date)
+        components.hour = min(max(hour, 0), 23)
+        components.minute = min(max(minute, 0), 59)
+        components.second = 0
+        components.nanosecond = 0
+        return calendar.date(from: components) ?? date
+    }
+
+    /// Places a clock time on the first day inside `range` where it occurs, clamping to the range
+    /// when the time is not inside it at all. Used for break times inside an overnight shift.
+    static func time(hour: Int, minute: Int, within range: ClosedRange<Date>, calendar: Calendar = .current) -> Date {
+        var candidate = settingTime(hour: hour, minute: minute, of: range.lowerBound, calendar: calendar)
+        if candidate < range.lowerBound {
+            candidate = calendar.date(byAdding: .day, value: 1, to: candidate) ?? candidate
+        }
+        return min(max(candidate, range.lowerBound), range.upperBound)
+    }
+
     static func promoteEndToNextDay(start: Date, end: Date, calendar: Calendar = .current) -> Date {
         let sameDayEnd = replacingDay(of: end, with: start, calendar: calendar)
         return calendar.date(byAdding: .day, value: 1, to: sameDayEnd) ?? sameDayEnd

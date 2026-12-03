@@ -23,9 +23,4 @@ struct CardModifier: ViewModifier {
 
 extension View {
     func appCard() -> some View { modifier(CardModifier()) }
-
-    @ViewBuilder func platformGlass() -> some View {
-        if #available(iOS 26.0, *) { self.glassEffect() }
-        else { self.background(.ultraThinMaterial, in: Capsule()) }
-    }
 }

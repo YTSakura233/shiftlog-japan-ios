@@ -8,7 +8,7 @@ struct OnboardingView: View {
     @State private var localeCode: String
     @State private var purpose = "student"
     @State private var limitEnabled = true
-    @State private var weeklyHours = 28
+    @State private var weeklyLimitMinutes = 28 * 60
     @State private var rollingCheck = true
     @State private var jobName = ""
     @State private var hourlyText = "1,200"
@@ -44,12 +44,7 @@ struct OnboardingView: View {
                 .buttonStyle(.borderedProminent).controlSize(.large)
             }
             .padding(24).navigationTitle("app.name").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("common.done") { wageFieldFocused = false; formatWageIfValid() }
-                }
-            }
+            .numericKeyboardDoneButton { wageFieldFocused = false; formatWageIfValid() }
         }
         .environment(\.locale, selectedLocale)
     }
@@ -116,7 +111,8 @@ struct OnboardingView: View {
             Text("onboarding.rule.title").font(.largeTitle.bold())
             Toggle("settings.limit.enabled", isOn: $limitEnabled)
             if limitEnabled {
-                Stepper(value: $weeklyHours, in: 1...80) { LabeledContent("settings.weekly.limit", value: "\(weeklyHours) h") }
+                DurationField("settings.weekly.limit", minutes: $weeklyLimitMinutes, in: 60...4_800)
+                    .accessibilityIdentifier("onboarding.weeklyLimit")
                 Toggle("settings.rolling", isOn: $rollingCheck)
             }
             Text("disclaimer.full").font(.footnote).foregroundStyle(.secondary)
@@ -167,7 +163,7 @@ struct OnboardingView: View {
         let settings = existingSettings ?? UserSettings()
         settings.localeCode = localeCode
         settings.workLimitEnabled = limitEnabled
-        settings.weeklyLimitMinutes = weeklyHours * 60
+        settings.weeklyLimitMinutes = weeklyLimitMinutes
         settings.cautionMinutes = min(24 * 60, settings.weeklyLimitMinutes)
         settings.warningMinutes = min(26 * 60, settings.weeklyLimitMinutes)
         settings.rollingSevenDayCheckEnabled = rollingCheck
@@ -178,7 +174,16 @@ struct OnboardingView: View {
         let job = Job(displayName: jobName, hourlyAmount: hourlyAmount, colorHex: AppTheme.palette[0])
         context.insert(job)
         context.insert(WageRate(jobID: job.id, hourlyAmount: hourlyAmount))
-        try? context.save()
+        do {
+            try context.save()
+        } catch {
+            // Undo the partial insert and stay on this step with the typed values intact.
+            context.rollback()
+            issues = [FormIssue(
+                "save.failed",
+                message: String(format: String(localized: "error.save.failed", locale: selectedLocale), error.localizedDescription)
+            )]
+        }
     }
 
     private func clearResolvedIssues() {

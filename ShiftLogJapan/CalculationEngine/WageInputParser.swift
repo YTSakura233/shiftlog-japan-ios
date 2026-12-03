@@ -8,10 +8,29 @@ enum WageInputError: Error, Equatable {
 
 enum WageInputParser {
     static func parse(_ input: String, currencyCode: String = AppConfiguration.defaultCurrencyCode) throws -> Decimal {
-        let halfWidth = input.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? input
+        let amount = try parseAmount(input, currencyCode: currencyCode)
+        guard amount > 0 else { throw WageInputError.nonPositive }
+        return amount
+    }
+
+    /// Parses a typed money amount where zero is allowed (transport, deductions, received pay).
+    /// `decimalSeparator` is the keyboard's separator; when it is a comma, periods are treated as grouping.
+    static func parseAmount(
+        _ input: String,
+        currencyCode: String = AppConfiguration.defaultCurrencyCode,
+        decimalSeparator: String = "."
+    ) throws -> Decimal {
+        var halfWidth = input.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? input
+        if decimalSeparator == "," {
+            halfWidth = halfWidth
+                .replacingOccurrences(of: ".", with: "")
+                .replacingOccurrences(of: "'", with: "")
+                .replacingOccurrences(of: ",", with: ".")
+        }
         let cleaned = halfWidth
             .replacingOccurrences(of: ",", with: "")
             .replacingOccurrences(of: "，", with: "")
+            .replacingOccurrences(of: "'", with: "")
             .filter { !$0.isWhitespace }
         guard !cleaned.isEmpty else { throw WageInputError.empty }
         let pieces = cleaned.split(separator: ".", omittingEmptySubsequences: false)
@@ -22,7 +41,6 @@ enum WageInputParser {
               let amount = Decimal(string: cleaned, locale: Locale(identifier: "en_US_POSIX")) else {
             throw WageInputError.invalid
         }
-        guard amount > 0 else { throw WageInputError.nonPositive }
         return amount
     }
 

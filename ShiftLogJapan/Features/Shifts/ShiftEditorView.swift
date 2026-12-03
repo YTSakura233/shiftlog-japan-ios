@@ -44,9 +44,9 @@ struct ShiftEditorView: View {
     @State private var actualStart: Date
     @State private var actualEnd: Date
     @State private var actualBreakDrafts: [BreakDraft] = []
-    @State private var transportAmount = 0
-    @State private var bonusAmount = 0
-    @State private var deductionAmount = 0
+    @State private var transportAmount: Decimal = 0
+    @State private var bonusAmount: Decimal = 0
+    @State private var deductionAmount: Decimal = 0
     @State private var notes = ""
     @State private var repeatCount = 1
     @State private var issues: [FormIssue] = []
@@ -90,9 +90,9 @@ struct ShiftEditorView: View {
             _jobID = State(initialValue: shift.jobID)
             _status = State(initialValue: shift.status)
             _actualConfirmed = State(initialValue: confirmationMode || shift.actualConfirmed)
-            _transportAmount = State(initialValue: NSDecimalNumber(decimal: shift.transportAmount).intValue)
-            _bonusAmount = State(initialValue: NSDecimalNumber(decimal: shift.bonusAmount).intValue)
-            _deductionAmount = State(initialValue: NSDecimalNumber(decimal: shift.deductionAmount).intValue)
+            _transportAmount = State(initialValue: shift.transportAmount)
+            _bonusAmount = State(initialValue: shift.bonusAmount)
+            _deductionAmount = State(initialValue: shift.deductionAmount)
             _notes = State(initialValue: shift.notes)
         }
     }
@@ -108,9 +108,10 @@ struct ShiftEditorView: View {
             .navigationTitle(confirmationMode ? "shift.confirm.title" : (shift == nil ? "shift.add" : "shift.edit"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("common.cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("common.save") { validateAndSave() } }
+                ToolbarItem(placement: .cancellationAction) { SheetCancelButton { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { SheetConfirmButton { validateAndSave() } }
             }
+            .numericKeyboardDoneButton()
             .onAppear { hydrateDefaults() }
     }
 
@@ -129,7 +130,15 @@ struct ShiftEditorView: View {
 
     private var editorObservedActual: some View {
         editorObservedSchedule
-            .onChange(of: actualConfirmed) { _, _ in clearResolvedIssues() }
+            .onChange(of: actualConfirmed) { _, confirmed in
+                // Start the actual record from the current schedule instead of stale defaults captured on open.
+                if confirmed, !isHydrating, shift?.actualConfirmed != true {
+                    actualStart = start
+                    actualEnd = end
+                    actualBreakDrafts = scheduledBreakDrafts
+                }
+                clearResolvedIssues()
+            }
             .onChange(of: actualStart) { _, _ in clearResolvedIssues() }
             .onChange(of: actualEnd) { _, _ in clearResolvedIssues() }
             .onChange(of: actualBreakDrafts) { _, _ in clearResolvedIssues() }
@@ -224,9 +233,9 @@ struct ShiftEditorView: View {
             previewSection
             actualSection
             Section("shift.section.money") {
-                moneyStepper("shift.transport", value: $transportAmount)
-                moneyStepper("shift.bonus", value: $bonusAmount)
-                moneyStepper("shift.deduction", value: $deductionAmount)
+                MoneyField("shift.transport", amount: $transportAmount, currencyCode: currencyCode, maximum: 1_000_000, accessibilityID: "shift.money.transport")
+                MoneyField("shift.bonus", amount: $bonusAmount, currencyCode: currencyCode, maximum: 10_000_000, accessibilityID: "shift.money.bonus")
+                MoneyField("shift.deduction", amount: $deductionAmount, currencyCode: currencyCode, maximum: 10_000_000, accessibilityID: "shift.money.deduction")
             }
             Section("shift.notes") {
                 TextField("shift.notes.placeholder", text: $notes, axis: .vertical).lineLimit(2...6)
@@ -275,11 +284,13 @@ struct ShiftEditorView: View {
             }
             Toggle("shift.crossDay", isOn: $crossDayEnabled)
                 .accessibilityIdentifier("shift.crossDay")
-            DatePicker("shift.start", selection: linkedStart)
+            DateTimeField("shift.start", selection: linkedStart)
                 .id("shift.start.\(schedulePickerRevision)")
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("shift.start")
-            DatePicker("shift.end", selection: linkedEnd)
+            DateTimeField("shift.end", selection: linkedEnd)
                 .id("shift.end.\(schedulePickerRevision)")
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("shift.end")
             if let issue = issue(for: FieldID.schedule) {
                 InlineFieldError(message: issue.message)
@@ -294,8 +305,17 @@ struct ShiftEditorView: View {
                 onAdd: { scheduledBreakDrafts = appendingBreak(to: scheduledBreakDrafts, rangeStart: start, rangeEnd: end) }
             )
             if shift == nil {
-                Stepper(value: $repeatCount, in: 1...52) {
-                    LabeledContent("shift.repeat", value: repeatLabel)
+                IntegerField(
+                    "shift.repeat",
+                    value: $repeatCount,
+                    in: 1...52,
+                    unit: AppLocalization.string("shift.repeat.unit", defaultValue: "times", locale: locale)
+                )
+                .accessibilityIdentifier("shift.repeat")
+                if repeatCount == 1 {
+                    Text(repeatLabel)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -316,9 +336,11 @@ struct ShiftEditorView: View {
             Toggle("shift.actual.confirmed", isOn: $actualConfirmed)
                 .accessibilityIdentifier("shift.actual.confirmed")
             if actualConfirmed {
-                DatePicker("shift.actual.start", selection: linkedActualStart)
+                DateTimeField("shift.actual.start", selection: linkedActualStart)
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("shift.actual.start")
-                DatePicker("shift.actual.end", selection: $actualEnd)
+                DateTimeField("shift.actual.end", selection: $actualEnd)
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("shift.actual.end")
                 if let issue = issue(for: FieldID.actual) { InlineFieldError(message: issue.message) }
                 breakEditor(
@@ -404,9 +426,9 @@ struct ShiftEditorView: View {
             breaks: scheduledBreaks,
             hourlyRate: ModelAdapters.wageRate(for: jobID, on: start, rates: rates),
             premiums: ModelAdapters.premiumSpecs(for: jobID, on: start, rules: premiumRules),
-            transport: Decimal(transportAmount),
-            bonus: Decimal(bonusAmount),
-            deduction: Decimal(deductionAmount),
+            transport: transportAmount,
+            bonus: bonusAmount,
+            deduction: deductionAmount,
             roundingInterval: job.roundingIntervalMinutes,
             roundingDirection: job.roundingDirection,
             wageRoundingUnit: job.wageRoundingUnit,
@@ -435,16 +457,6 @@ struct ShiftEditorView: View {
 
     private func issue(for fieldID: String) -> FormIssue? { issues.first { $0.fieldID == fieldID } }
 
-    private func moneyStepper(_ key: String, value: Binding<Int>) -> some View {
-        Stepper(
-            value: value,
-            in: 0...100_000,
-            step: CurrencyFormatter.inputStep(code: currencyCode, wholeUnitStep: 50, locale: locale)
-        ) {
-            LabeledContent(String(localized: String.LocalizationValue(key)), value: money(Decimal(value.wrappedValue)))
-        }
-    }
-
     private func breakEditor(
         drafts: Binding<[BreakDraft]>,
         rangeStart: Date,
@@ -466,7 +478,7 @@ struct ShiftEditorView: View {
                             .buttonStyle(.borderless)
                             .accessibilityLabel("common.delete")
                     }
-                    DatePicker(
+                    DateTimeField(
                         "shift.break.start",
                         selection: Binding(
                             get: { drafts.wrappedValue.first(where: { $0.id == draft.id })?.start ?? draft.start },
@@ -477,9 +489,10 @@ struct ShiftEditorView: View {
                                 drafts.wrappedValue = updated
                             }
                         ),
-                        in: rangeStart...rangeEnd
+                        in: rangeStart...max(rangeStart, rangeEnd),
+                        showsDate: false
                     )
-                    DatePicker(
+                    DateTimeField(
                         "shift.break.end",
                         selection: Binding(
                             get: { drafts.wrappedValue.first(where: { $0.id == draft.id })?.end ?? draft.end },
@@ -490,7 +503,8 @@ struct ShiftEditorView: View {
                                 drafts.wrappedValue = updated
                             }
                         ),
-                        in: rangeStart...rangeEnd
+                        in: rangeStart...max(rangeStart, rangeEnd),
+                        showsDate: false
                     )
                 }
                 .accessibilityIdentifier("shift.break.\(prefix).\(index)")
@@ -590,7 +604,7 @@ struct ShiftEditorView: View {
         end = range.end
         crossDayEnabled = !Calendar.current.isDate(range.start, inSameDayAs: range.end)
         scheduledBreakDrafts = defaultBreakDrafts(start: start, end: end, minutes: job.defaultBreakMinutes)
-        transportAmount = NSDecimalNumber(decimal: job.transportKind == .perShift ? job.transportAmount : 0).intValue
+        transportAmount = job.transportKind == .perShift ? job.transportAmount : 0
         if !actualConfirmed {
             actualStart = start
             actualEnd = end
@@ -743,9 +757,9 @@ struct ShiftEditorView: View {
             target.actualConfirmed = actualConfirmed
             target.actualStart = actualConfirmed ? Calendar.current.date(byAdding: .weekOfYear, value: index, to: actualStart) : nil
             target.actualEnd = actualConfirmed ? Calendar.current.date(byAdding: .weekOfYear, value: index, to: actualEnd) : nil
-            target.transportAmount = Decimal(transportAmount)
-            target.bonusAmount = Decimal(bonusAmount)
-            target.deductionAmount = Decimal(deductionAmount)
+            target.transportAmount = transportAmount
+            target.bonusAmount = bonusAmount
+            target.deductionAmount = deductionAmount
             target.notes = notes
             target.recurrenceSeriesID = seriesID
             target.updatedAt = Date()
@@ -811,9 +825,9 @@ struct ShiftEditorView: View {
             target.scheduledStart = start.addingTimeInterval(offset)
             target.scheduledEnd = end.addingTimeInterval(offset)
             target.status = status
-            target.transportAmount = Decimal(transportAmount)
-            target.bonusAmount = Decimal(bonusAmount)
-            target.deductionAmount = Decimal(deductionAmount)
+            target.transportAmount = transportAmount
+            target.bonusAmount = bonusAmount
+            target.deductionAmount = deductionAmount
             target.notes = notes
             if scope == .thisOccurrence { target.recurrenceSeriesID = nil }
             else if scope == .thisAndFuture { target.recurrenceSeriesID = splitSeriesID }
@@ -833,17 +847,8 @@ struct ShiftEditorView: View {
     }
 
     private func scheduleSystemServices(for target: Shift, job: Job) {
-        let notificationID = target.id
-        let notificationStart = target.scheduledStart
         let isCancelled = target.status == .cancelled
-        let jobName = job.displayName
-        let reminderMinutes = job.shiftReminderMinutes
-        let notificationEnd = target.scheduledEnd
-        let endReminderEnabled = job.shiftEndReminderEnabled
-        Task {
-            await NotificationService.shared.scheduleShiftReminder(shiftID: notificationID, start: notificationStart, isCancelled: isCancelled, jobName: jobName, minutesBefore: reminderMinutes)
-            await NotificationService.shared.scheduleShiftEndConfirmation(shiftID: notificationID, end: notificationEnd, isCancelled: isCancelled, jobName: jobName, enabled: endReminderEnabled)
-        }
+        NotificationRescheduler.scheduleShift(target, job: job, locale: locale)
         if job.calendarSyncEnabled {
             Task { @MainActor in
                 if isCancelled, let eventID = target.calendarEventID {
@@ -852,7 +857,7 @@ struct ShiftEditorView: View {
                 } else {
                     target.calendarEventID = try? await CalendarService.shared.upsert(shift: target, job: job)
                 }
-                try? context.save()
+                context.saveReportingFailure(locale: locale)
             }
         }
     }

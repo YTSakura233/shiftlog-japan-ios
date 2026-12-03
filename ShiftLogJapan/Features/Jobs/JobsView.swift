@@ -89,10 +89,12 @@ struct JobEditorView: View {
     @State private var colorHex = AppTheme.palette[0]
     @State private var hourlyText = "1,200"
     @State private var startHour = 9
+    @State private var startMinute = 0
     @State private var endHour = 17
+    @State private var endMinute = 0
     @State private var breakMinutes = 60
     @State private var transportKind = TransportKind.none
-    @State private var transport = 0
+    @State private var transport: Decimal = 0
     @State private var roundingInterval = 1
     @State private var roundingDirection = RoundingDirection.nearest
     @State private var payClosingDay = 31
@@ -112,6 +114,7 @@ struct JobEditorView: View {
     @State private var issues: [FormIssue] = []
     @State private var pendingLargeWage: Decimal?
     @State private var scrollRequest = 0
+    @State private var didLoadStoredValues = false
     @FocusState private var wageFieldFocused: Bool
     @AccessibilityFocusState private var errorSummaryFocused: Bool
 
@@ -133,11 +136,13 @@ struct JobEditorView: View {
         _prefectureCode = State(initialValue: job.prefectureCode)
         _colorHex = State(initialValue: job.colorHex)
         _startHour = State(initialValue: job.defaultStartHour)
+        _startMinute = State(initialValue: job.defaultStartMinute)
         _endHour = State(initialValue: job.defaultEndHour)
+        _endMinute = State(initialValue: job.defaultEndMinute)
         _breakMinutes = State(initialValue: job.defaultBreakMinutes)
         _transportKind = State(initialValue: job.transportKind)
-        _transport = State(initialValue: NSDecimalNumber(decimal: job.transportAmount).intValue)
-        _roundingInterval = State(initialValue: job.roundingIntervalMinutes)
+        _transport = State(initialValue: job.transportAmount)
+        _roundingInterval = State(initialValue: min(max(job.roundingIntervalMinutes, 1), 60))
         _roundingDirection = State(initialValue: job.roundingDirection)
         _payClosingDay = State(initialValue: job.payClosingDay)
         _payDay = State(initialValue: job.payDay)
@@ -205,9 +210,9 @@ struct JobEditorView: View {
                         if let issue = issue(for: FieldID.wage) { InlineFieldError(message: issue.message) }
                         minimumWageNotice
                         Toggle("job.deepNight", isOn: $deepNightPremium)
-                        Picker("job.rounding.interval", selection: $roundingInterval) {
-                            Text("1 min").tag(1); Text("5 min").tag(5); Text("10 min").tag(10); Text("15 min").tag(15); Text("30 min").tag(30)
-                        }
+                        // Any interval from 1 minute to 1 hour; 1 minute means no rounding.
+                        DurationField("job.rounding.interval", minutes: $roundingInterval, in: 1...60)
+                            .accessibilityIdentifier("job.rounding.interval")
                         Picker("job.rounding.direction", selection: $roundingDirection) {
                             Text("round.down").tag(RoundingDirection.down)
                             Text("round.nearest").tag(RoundingDirection.nearest)
@@ -217,9 +222,12 @@ struct JobEditorView: View {
                     .id(FieldID.wage)
 
                     Section("job.section.defaults") {
-                        Stepper(value: $startHour, in: 0...23) { LabeledContent("shift.start", value: String(format: "%02d:00", startHour)) }
-                        Stepper(value: $endHour, in: 0...23) { LabeledContent("shift.end", value: String(format: "%02d:00", endHour)) }
-                        Stepper(value: $breakMinutes, in: 0...480, step: 5) { LabeledContent("shift.break", value: "\(breakMinutes) min") }
+                        TimeOfDayField("shift.start", hour: $startHour, minute: $startMinute)
+                            .accessibilityIdentifier("job.default.start")
+                        TimeOfDayField("shift.end", hour: $endHour, minute: $endMinute)
+                            .accessibilityIdentifier("job.default.end")
+                        DurationField("shift.break", minutes: $breakMinutes, in: 0...720)
+                            .accessibilityIdentifier("job.default.break")
                     }
                     Section("job.section.transport") {
                         Picker("shift.transport", selection: $transportKind) {
@@ -228,11 +236,7 @@ struct JobEditorView: View {
                             Text("transport.manual").tag(TransportKind.manual)
                         }
                         if transportKind == .perShift {
-                            Stepper(
-                                value: $transport,
-                                in: 0...10_000,
-                                step: CurrencyFormatter.inputStep(code: currencyCode, wholeUnitStep: 50, locale: locale)
-                            ) { LabeledContent("shift.transport", value: money(Decimal(transport))) }
+                            MoneyField("shift.transport", amount: $transport, currencyCode: currencyCode, maximum: 1_000_000, accessibilityID: "job.transport")
                         }
                     }
                     Section("job.section.pay") {
@@ -242,8 +246,10 @@ struct JobEditorView: View {
                             Text("pay.period.biweekly").tag(PayPeriodKind.biweekly)
                         }
                         if payPeriodKind == .monthly {
-                            Stepper(value: $payClosingDay, in: 1...31) { LabeledContent("job.closingDay", value: "\(payClosingDay)") }
-                            Stepper(value: $payDay, in: 1...31) { LabeledContent("job.payDay", value: "\(payDay)") }
+                            IntegerField("job.closingDay", value: $payClosingDay, in: 1...31)
+                                .accessibilityIdentifier("job.closingDay")
+                            IntegerField("job.payDay", value: $payDay, in: 1...31)
+                                .accessibilityIdentifier("job.payDay")
                         } else {
                             Picker("pay.period.weekStart", selection: $payWeekStartDay) {
                                 ForEach(1...7, id: \.self) { Text(weekdayName($0)).tag($0) }
@@ -257,13 +263,18 @@ struct JobEditorView: View {
                         }
                         Toggle("job.payReminder", isOn: $payReminderEnabled)
                         if payReminderEnabled {
-                            Stepper(value: $payReminderDaysBefore, in: 0...14) {
-                                LabeledContent("job.payReminder.advance", value: String(format: String(localized: "common.days"), payReminderDaysBefore))
-                            }
+                            IntegerField(
+                                "job.payReminder.advance",
+                                value: $payReminderDaysBefore,
+                                in: 0...14,
+                                unit: AppLocalization.string("common.days.unit", defaultValue: "days", locale: locale)
+                            )
+                            .accessibilityIdentifier("job.payReminder.advance")
                         }
                     }
                     Section("job.section.system") {
-                        Stepper(value: $reminderMinutes, in: 0...1_440, step: 15) { LabeledContent("job.reminder", value: "\(reminderMinutes) min") }
+                        DurationField("job.reminder", minutes: $reminderMinutes, in: 0...1_440)
+                            .accessibilityIdentifier("job.reminder")
                         Toggle("job.shiftEndReminder", isOn: $shiftEndReminderEnabled)
                         Toggle("job.calendarSync", isOn: $calendarSync)
                         if let job {
@@ -284,14 +295,15 @@ struct JobEditorView: View {
             .navigationTitle(job == nil ? "job.add" : "job.edit")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("common.cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("common.save") { validateAndSave() } }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("common.done") { wageFieldFocused = false; formatWageIfValid() }
-                }
+                ToolbarItem(placement: .cancellationAction) { SheetCancelButton { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { SheetConfirmButton { validateAndSave() } }
             }
+            .numericKeyboardDoneButton { wageFieldFocused = false; formatWageIfValid() }
             .onAppear {
+                // Load once: onAppear fires again after returning from the document library,
+                // and reloading here would discard unsaved edits.
+                guard !didLoadStoredValues else { return }
+                didLoadStoredValues = true
                 if let job {
                     let current = ModelAdapters.wageRate(for: job.id, on: Date(), rates: rates)
                     hourlyText = WageInputParser.format(current, currencyCode: currencyCode, locale: locale)
@@ -416,10 +428,12 @@ struct JobEditorView: View {
         target.prefectureCode = prefectureCode
         target.colorHex = colorHex
         target.defaultStartHour = startHour
+        target.defaultStartMinute = startMinute
         target.defaultEndHour = endHour
+        target.defaultEndMinute = endMinute
         target.defaultBreakMinutes = breakMinutes
         target.transportKindRaw = transportKind.rawValue
-        target.transportAmount = Decimal(transport)
+        target.transportAmount = transport
         target.roundingIntervalMinutes = roundingInterval
         target.roundingDirectionRaw = roundingDirection.rawValue
         target.payClosingDay = payClosingDay
@@ -469,25 +483,6 @@ struct JobEditorView: View {
     }
 
     private func schedulePayReminder(for job: Job) {
-        var period = PayPeriodEngine.period(
-            containing: Date(), kind: job.payPeriodKind,
-            closingDay: job.payClosingDay, payDay: job.payDay,
-            weekStartDay: job.payWeekStartDay, anchor: job.payPeriodAnchor,
-            payWeekday: job.payWeekday
-        )
-        if period.payDate <= Date() {
-            period = PayPeriodEngine.period(
-                containing: period.end.addingTimeInterval(1), kind: job.payPeriodKind,
-                closingDay: job.payClosingDay, payDay: job.payDay,
-                weekStartDay: job.payWeekStartDay, anchor: job.payPeriodAnchor,
-                payWeekday: job.payWeekday
-            )
-        }
-        Task {
-            await NotificationService.shared.schedulePayReminder(
-                jobID: job.id, payDate: period.payDate, jobName: job.displayName,
-                daysBefore: job.payReminderDaysBefore, enabled: job.payReminderEnabled
-            )
-        }
+        NotificationRescheduler.schedulePayReminder(for: job, locale: locale)
     }
 }

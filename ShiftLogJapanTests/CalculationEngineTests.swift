@@ -940,4 +940,95 @@ final class CalculationEngineTests: XCTestCase {
         reminder.reminderDays = [7, 30, 7, 90]
         XCTAssertEqual(reminder.reminderDays, [90, 30, 7])
     }
+
+    // MARK: - Hour/minute and typed numeric input
+
+    func testSettingTimeKeepsDayAndAcceptsEveryMinute() {
+        let source = date(2026, 7, 14, 9, 0).addingTimeInterval(37)
+        for minute in 0..<60 {
+            let result = ShiftDateLinker.settingTime(hour: 13, minute: minute, of: source, calendar: calendar)
+            XCTAssertEqual(result, date(2026, 7, 14, 13, minute))
+        }
+    }
+
+    func testBreakTimeIsPlacedInsideOvernightShift() {
+        let range = date(2026, 7, 14, 22)...date(2026, 7, 15, 6)
+        XCTAssertEqual(ShiftDateLinker.time(hour: 23, minute: 15, within: range, calendar: calendar), date(2026, 7, 14, 23, 15))
+        XCTAssertEqual(ShiftDateLinker.time(hour: 2, minute: 7, within: range, calendar: calendar), date(2026, 7, 15, 2, 7))
+        XCTAssertEqual(ShiftDateLinker.time(hour: 12, minute: 0, within: range, calendar: calendar), range.upperBound)
+    }
+
+    func testBreakTimeInsideDayShiftClampsToRange() {
+        let range = date(9)...date(17)
+        XCTAssertEqual(ShiftDateLinker.time(hour: 12, minute: 59, within: range, calendar: calendar), date(12, 59))
+        XCTAssertEqual(ShiftDateLinker.time(hour: 8, minute: 30, within: range, calendar: calendar), range.upperBound)
+    }
+
+    func testAmountParserAllowsZeroAndMinorUnits() throws {
+        XCTAssertEqual(try WageInputParser.parseAmount("0", currencyCode: "JPY"), 0)
+        XCTAssertEqual(try WageInputParser.parseAmount("１，２００", currencyCode: "JPY"), 1_200)
+        XCTAssertEqual(try WageInputParser.parseAmount("12.50", currencyCode: "USD"), Decimal(string: "12.50"))
+        XCTAssertEqual(try WageInputParser.parseAmount("1.234,56", currencyCode: "EUR", decimalSeparator: ","), Decimal(string: "1234.56"))
+        XCTAssertThrowsError(try WageInputParser.parseAmount("12.5", currencyCode: "JPY"))
+        XCTAssertThrowsError(try WageInputParser.parseAmount("-5", currencyCode: "JPY"))
+        XCTAssertThrowsError(try WageInputParser.parseAmount("", currencyCode: "JPY"))
+        XCTAssertThrowsError(try WageInputParser.parse("0", currencyCode: "JPY")) { error in
+            XCTAssertEqual(error as? WageInputError, .nonPositive)
+        }
+    }
+
+    func testIntegerParserAcceptsTypedDigitsOnly() {
+        XCTAssertEqual(NumericInputParser.integer("25"), 25)
+        XCTAssertEqual(NumericInputParser.integer(" ３１ "), 31)
+        XCTAssertNil(NumericInputParser.integer(""))
+        XCTAssertNil(NumericInputParser.integer("-1"))
+        XCTAssertNil(NumericInputParser.integer("1.5"))
+        XCTAssertNil(NumericInputParser.integer("9999999999"))
+    }
+
+    func testDurationTextUsesHoursAndMinutes() {
+        let english = Locale(identifier: "en")
+        XCTAssertEqual(TimeInputFormatting.duration(minutes: 45, locale: english), "45 min")
+        XCTAssertEqual(TimeInputFormatting.duration(minutes: 120, locale: english), "2 h")
+        XCTAssertEqual(TimeInputFormatting.duration(minutes: 1_681, locale: english), "28 h 1 min")
+        XCTAssertEqual(TimeInputFormatting.clock(hour: 7, minute: 5), "07:05")
+    }
+
+    // MARK: - Notification language and free rounding intervals
+
+    func testNotificationTextFollowsAppLanguageNotSystemLanguage() {
+        let start = date(2026, 7, 14, 9, 5)
+        let tokyo = TimeZone(identifier: "Asia/Tokyo")!
+
+        let chinese = NotificationContentBuilder.shiftStart(jobName: "便利店", start: start, locale: Locale(identifier: "zh-Hans"), timeZone: tokyo)
+        XCTAssertEqual(chinese.title, "即将上班")
+        XCTAssertTrue(chinese.body.contains("便利店"))
+        XCTAssertTrue(chinese.body.contains("9:05") || chinese.body.contains("09:05"), chinese.body)
+
+        let english = NotificationContentBuilder.shiftStart(jobName: "Cafe", start: start, locale: Locale(identifier: "en"), timeZone: tokyo)
+        XCTAssertEqual(english.title, "Shift soon")
+        XCTAssertTrue(english.body.hasPrefix("Your Cafe shift starts at 9:05"), english.body)
+
+        let japanese = NotificationContentBuilder.shiftEnd(jobName: "カフェ", locale: Locale(identifier: "ja"))
+        XCTAssertFalse(japanese.title.isEmpty)
+        XCTAssertNotEqual(japanese.title, "Confirm your shift")
+        XCTAssertTrue(japanese.body.contains("カフェ"))
+
+        let traditional = NotificationContentBuilder.payday(jobName: "餐廳", payDate: date(2026, 7, 25, 0), locale: Locale(identifier: "zh-Hant"), timeZone: tokyo)
+        XCTAssertNotEqual(traditional.title, "Payday reminder")
+        XCTAssertTrue(traditional.body.contains("餐廳"))
+        XCTAssertTrue(traditional.body.contains("25"), traditional.body)
+
+        let credential = NotificationContentBuilder.credential(title: "Passport", daysBefore: 30, locale: Locale(identifier: "en"))
+        XCTAssertEqual(credential.body, "Passport expires or needs review in 30 days.")
+    }
+
+    func testRoundingSupportsAnyMinuteInterval() {
+        XCTAssertEqual(CalculationEngine.round(minutes: 125, interval: 7, direction: .down), 119)
+        XCTAssertEqual(CalculationEngine.round(minutes: 125, interval: 7, direction: .up), 126)
+        XCTAssertEqual(CalculationEngine.round(minutes: 125, interval: 7, direction: .nearest), 126)
+        XCTAssertEqual(CalculationEngine.round(minutes: 100, interval: 45, direction: .nearest), 90)
+        XCTAssertEqual(CalculationEngine.round(minutes: 91, interval: 60, direction: .up), 120)
+        XCTAssertEqual(CalculationEngine.round(minutes: 91, interval: 1, direction: .down), 91)
+    }
 }

@@ -4,7 +4,18 @@ import SwiftData
 struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var settings: [UserSettings]
-    @State private var showingLaunchSplash = ProcessInfo.processInfo.environment["UITEST_DISABLE_SPLASH"] != "1"
+    @State private var splashPhase: LaunchSplashPhase =
+        ProcessInfo.processInfo.environment["UITEST_DISABLE_SPLASH"] == "1" ? .finished : .initial
+
+    /// The app content sits slightly scaled down behind the splash and settles to full size as the
+    /// splash zooms away, so the exit reads as one continuous motion instead of a plain cross-fade.
+    private var contentScale: CGFloat {
+        guard !reduceMotion else { return 1 }
+        switch splashPhase {
+        case .initial, .revealed: return 0.94
+        case .exiting, .finished: return 1
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -15,21 +26,24 @@ struct RootView: View {
                     OnboardingView(existingSettings: settings.first)
                 }
             }
+            .scaleEffect(contentScale)
 
-            if showingLaunchSplash {
-                LaunchSplashView()
-                    .transition(.opacity)
+            if splashPhase != .finished {
+                LaunchSplashView(phase: splashPhase)
                     .zIndex(10)
             }
         }
-        .tint(Color(hex: "315C8C"))
+        .background(Color(hex: "18385B").ignoresSafeArea())
+        .tint(Color("AccentColor"))
         .environment(\.locale, Locale(identifier: settings.first?.localeCode ?? Locale.current.identifier))
         .task {
-            guard showingLaunchSplash else { return }
-            try? await Task.sleep(for: reduceMotion ? .milliseconds(350) : .milliseconds(1_000))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.24)) {
-                showingLaunchSplash = false
+            guard splashPhase == .initial else { return }
+            await LaunchSplashPhase.run(reduceMotion: reduceMotion) { phase, animation in
+                if let animation {
+                    withAnimation(animation) { splashPhase = phase }
+                } else {
+                    splashPhase = phase
+                }
             }
         }
     }
@@ -42,7 +56,6 @@ struct MainTabView: View {
     @Query private var shifts: [Shift]
     @Query private var breaks: [ShiftBreak]
     @State private var selectedTab = 0
-    @State private var showingNewShift = false
 
     private var widgetSnapshotVersion: Int {
         var hasher = Hasher()
@@ -55,23 +68,11 @@ struct MainTabView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            CalendarDashboardView().tabItem { Label("tab.calendar", systemImage: "calendar") }.tag(0)
-            EarningsView().tabItem { Label("tab.earnings", systemImage: "banknote") }.tag(1)
-            JobsView().tabItem { Label("tab.jobs", systemImage: "briefcase") }.tag(2)
-            SettingsView().tabItem { Label("tab.me", systemImage: "person.crop.circle") }.tag(3)
+            Tab("tab.calendar", systemImage: "calendar", value: 0) { CalendarDashboardView() }
+            Tab("tab.earnings", systemImage: "banknote", value: 1) { EarningsView() }
+            Tab("tab.jobs", systemImage: "briefcase", value: 2) { JobsView() }
+            Tab("tab.me", systemImage: "person.crop.circle", value: 3) { SettingsView() }
         }
-        .overlay(alignment: .bottomTrailing) {
-            if selectedTab == 0 {
-                Button { showingNewShift = true } label: {
-                    Image(systemName: "plus").font(.title2.bold()).frame(width: 56, height: 56)
-                        .foregroundStyle(.white).background(Color.accentColor, in: Circle()).platformGlass().shadow(radius: 8, y: 4)
-                }
-                .accessibilityLabel("shift.add")
-                .accessibilityIdentifier("shift.add")
-                .padding(.trailing, 20).padding(.bottom, 64)
-            }
-        }
-        .sheet(isPresented: $showingNewShift) { ShiftEditorView() }
         .sheet(item: $router.shiftConfirmationRoute) { route in
             if let shift = shifts.first(where: { $0.id == route.shiftID && !$0.isDeleted }) {
                 ShiftEditorView(shift: shift, confirmationMode: true)
@@ -83,7 +84,7 @@ struct MainTabView: View {
                     )
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("common.close") { router.shiftConfirmationRoute = nil }
+                            SheetCloseButton { router.shiftConfirmationRoute = nil }
                         }
                     }
                 }

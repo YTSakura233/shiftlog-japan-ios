@@ -56,7 +56,7 @@ struct DonationView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("common.done") { dismiss() }
+                    SheetCloseButton(title: "common.done", identifier: "common.done") { dismiss() }
                 }
             }
         }

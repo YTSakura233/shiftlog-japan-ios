@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @MainActor enum DemoDataService {
-    static func load(into context: ModelContext) {
+    static func load(into context: ModelContext) throws {
         let calendar = Calendar.current
         let convenience = Job(displayName: String(localized: "demo.convenience"), employerName: "Demo Mart", colorHex: AppTheme.palette[0])
         convenience.defaultStartHour = 21; convenience.defaultEndHour = 2; convenience.defaultBreakMinutes = 15
@@ -35,6 +35,7 @@ import SwiftData
         }
         let payment = Payment(jobID: restaurant.id, periodStart: Date().startOfMonth, periodEnd: Date())
         payment.estimatedLabor = 52_000; payment.grossAmount = 51_700; payment.deductions = 2_000; payment.receivedAmount = 49_700; payment.receivedDate = Date()
-        context.insert(payment); try? context.save()
+        context.insert(payment)
+        try context.save()
     }
 }

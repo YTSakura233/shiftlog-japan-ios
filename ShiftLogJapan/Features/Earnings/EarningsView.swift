@@ -207,6 +207,7 @@ struct EarningsView: View {
             .accessibilityLabel("earnings.range")
             if range == .custom {
                 DatePicker("range.start", selection: $customStart, displayedComponents: .date)
+                    .onChange(of: customStart) { _, newStart in if customEnd < newStart { customEnd = newStart } }
                 DatePicker("range.end", selection: $customEnd, in: customStart..., displayedComponents: .date)
             } else {
                 HStack {
@@ -342,14 +343,14 @@ struct PaymentEditorView: View {
     @State private var jobID: UUID?
     @State private var start: Date
     @State private var end: Date
-    @State private var gross = 0
-    @State private var incomeTax = 0
-    @State private var employmentInsurance = 0
-    @State private var healthInsurance = 0
-    @State private var pension = 0
-    @State private var residentTax = 0
-    @State private var otherDeductions = 0
-    @State private var received = 0
+    @State private var gross: Decimal = 0
+    @State private var incomeTax: Decimal = 0
+    @State private var employmentInsurance: Decimal = 0
+    @State private var healthInsurance: Decimal = 0
+    @State private var pension: Decimal = 0
+    @State private var residentTax: Decimal = 0
+    @State private var otherDeductions: Decimal = 0
+    @State private var received: Decimal = 0
     @State private var receivedDate = Date()
     @State private var notes = ""
     @State private var issues: [FormIssue] = []
@@ -375,27 +376,32 @@ struct PaymentEditorView: View {
                 if let issue = issues.first(where: { $0.fieldID == "payment.field.job" }) { InlineFieldError(message: issue.message) }
                 DatePicker("range.start", selection: $start, displayedComponents: .date)
                 DatePicker("range.end", selection: $end, in: start..., displayedComponents: .date)
-                Stepper(value: $gross, in: 0...10_000_000, step: inputStep) { LabeledContent("payment.gross", value: money(Decimal(gross))) }
+                MoneyField("payment.gross", amount: $gross, currencyCode: currencyCode, accessibilityID: "payment.gross")
                 Section("payment.deductions") {
-                    moneyStepper("payment.incomeTax", value: $incomeTax)
-                    moneyStepper("payment.employmentInsurance", value: $employmentInsurance)
-                    moneyStepper("payment.healthInsurance", value: $healthInsurance)
-                    moneyStepper("payment.pension", value: $pension)
-                    moneyStepper("payment.residentTax", value: $residentTax)
-                    moneyStepper("payment.otherDeductions", value: $otherDeductions)
-                    LabeledContent("payment.deductions", value: money(Decimal(totalDeductions)))
+                    MoneyField("payment.incomeTax", amount: $incomeTax, currencyCode: currencyCode)
+                    MoneyField("payment.employmentInsurance", amount: $employmentInsurance, currencyCode: currencyCode)
+                    MoneyField("payment.healthInsurance", amount: $healthInsurance, currencyCode: currencyCode)
+                    MoneyField("payment.pension", amount: $pension, currencyCode: currencyCode)
+                    MoneyField("payment.residentTax", amount: $residentTax, currencyCode: currencyCode)
+                    MoneyField("payment.otherDeductions", amount: $otherDeductions, currencyCode: currencyCode)
+                    LabeledContent("payment.deductions", value: money(totalDeductions))
                 }
-                Stepper(value: $received, in: 0...10_000_000, step: inputStep) { LabeledContent("payment.received", value: money(Decimal(received))) }
+                MoneyField("payment.received", amount: $received, currencyCode: currencyCode, accessibilityID: "payment.received")
                 DatePicker("payment.receivedDate", selection: $receivedDate, displayedComponents: .date)
                 TextField("shift.notes", text: $notes, axis: .vertical)
                 LabeledContent("payment.estimated", value: money(estimatedLabor + estimatedTransport))
                 LabeledContent("payment.includedShifts", value: "\(includedShifts.count)")
-                if gross > 0 { LabeledContent("payment.difference", value: money(Decimal(received - (gross - totalDeductions)))) }
+                if gross > 0, received > 0 { LabeledContent("payment.difference", value: money(received - (gross - totalDeductions))) }
                 Text("disclaimer.payment").font(.caption).foregroundStyle(.secondary)
             }
             .navigationTitle("payment.add").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("common.cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("common.save") { save() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { SheetCancelButton { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { SheetConfirmButton { save() } }
+            }
+            .numericKeyboardDoneButton()
             .onAppear { if jobID == nil { jobID = jobs.first?.id } }
+            .onChange(of: start) { _, newStart in if end < newStart { end = newStart } }
             .onChange(of: jobID) { _, value in if value != nil { issues.removeAll { $0.fieldID == "payment.field.job" } } }
         }
     }
@@ -419,18 +425,8 @@ struct PaymentEditorView: View {
         includedShifts.reduce(0) { $0 + $1.transportAmount }
     }
 
-    private var totalDeductions: Int {
+    private var totalDeductions: Decimal {
         incomeTax + employmentInsurance + healthInsurance + pension + residentTax + otherDeductions
-    }
-
-    private var inputStep: Int {
-        CurrencyFormatter.inputStep(code: currencyCode, wholeUnitStep: 100, locale: locale)
-    }
-
-    private func moneyStepper(_ key: String, value: Binding<Int>) -> some View {
-        Stepper(value: value, in: 0...10_000_000, step: inputStep) {
-            LabeledContent(LocalizedStringKey(key), value: money(Decimal(value.wrappedValue)))
-        }
     }
 
     private func save() {
@@ -441,16 +437,19 @@ struct PaymentEditorView: View {
         let payment = Payment(jobID: jobID, periodStart: start, periodEnd: end)
         payment.estimatedLabor = estimatedLabor
         payment.transportAmount = estimatedTransport
-        payment.grossAmount = Decimal(gross)
-        payment.incomeTax = Decimal(incomeTax)
-        payment.employmentInsurance = Decimal(employmentInsurance)
-        payment.healthInsurance = Decimal(healthInsurance)
-        payment.pension = Decimal(pension)
-        payment.residentTax = Decimal(residentTax)
-        payment.otherDeductions = Decimal(otherDeductions)
-        payment.deductions = Decimal(totalDeductions)
+        payment.grossAmount = gross > 0 ? gross : nil
+        payment.incomeTax = incomeTax
+        payment.employmentInsurance = employmentInsurance
+        payment.healthInsurance = healthInsurance
+        payment.pension = pension
+        payment.residentTax = residentTax
+        payment.otherDeductions = otherDeductions
+        payment.deductions = totalDeductions
         payment.includedShiftIDsCSV = includedShifts.map { $0.id.uuidString }.joined(separator: ",")
-        payment.receivedAmount = Decimal(received); payment.receivedDate = receivedDate; payment.notes = notes
+        // An empty received amount means "not received yet", shown as "—" in the list.
+        payment.receivedAmount = received > 0 ? received : nil
+        payment.receivedDate = received > 0 ? receivedDate : nil
+        payment.notes = notes
         context.insert(payment)
         do { try context.save(); dismiss() }
         catch { issues = [FormIssue("save.failed", message: String(format: String(localized: "error.save.failed"), error.localizedDescription))] }

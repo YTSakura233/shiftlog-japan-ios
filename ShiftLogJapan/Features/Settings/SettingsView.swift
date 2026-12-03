@@ -46,15 +46,18 @@ struct SettingsView: View {
                 Section("settings.rules") {
                     Toggle("settings.limit.enabled", isOn: binding(\.workLimitEnabled, default: true))
                     if settings?.workLimitEnabled == true {
-                        Stepper(value: binding(\.weeklyLimitMinutes, default: 1_680), in: 60...4_800, step: 60) { LabeledContent("settings.weekly.limit", value: DurationFormatter.string(minutes: settings?.weeklyLimitMinutes ?? 1_680)) }
-                        Stepper(value: binding(\.cautionMinutes, default: 1_440), in: 60...(settings?.weeklyLimitMinutes ?? 1_680), step: 60) { LabeledContent("settings.caution", value: DurationFormatter.string(minutes: settings?.cautionMinutes ?? 1_440)) }
-                        Stepper(value: binding(\.warningMinutes, default: 1_560), in: 60...(settings?.weeklyLimitMinutes ?? 1_680), step: 60) { LabeledContent("settings.warning", value: DurationFormatter.string(minutes: settings?.warningMinutes ?? 1_560)) }
+                        DurationField("settings.weekly.limit", minutes: weeklyLimitBinding, in: 60...4_800)
+                            .accessibilityIdentifier("settings.weekly.limit")
+                        DurationField("settings.caution", minutes: binding(\.cautionMinutes, default: 1_440), in: thresholdRanges.caution)
+                            .accessibilityIdentifier("settings.caution")
+                        DurationField("settings.warning", minutes: binding(\.warningMinutes, default: 1_560), in: thresholdRanges.warning)
+                            .accessibilityIdentifier("settings.warning")
                         Toggle("settings.rolling", isOn: binding(\.rollingSevenDayCheckEnabled, default: true))
                     }
                     Text("disclaimer.full").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("settings.display") {
-                    Picker("settings.language", selection: binding(\.localeCode, default: "zh-Hans")) {
+                    Picker("settings.language", selection: languageBinding) {
                         ForEach(AppLanguage.allCases) { language in
                             Text(language.nativeName).tag(language.rawValue)
                         }
@@ -88,7 +91,10 @@ struct SettingsView: View {
                     Button { exportBackup() } label: { Label("settings.backup.export", systemImage: "square.and.arrow.up") }
                     Button { importing = true } label: { Label("settings.backup.restore", systemImage: "square.and.arrow.down") }
                     Button { exportCSV() } label: { Label("settings.csv", systemImage: "tablecells") }
-                    Button { DemoDataService.load(into: context); message = String(localized: "demo.loaded") } label: { Label("settings.demo.load", systemImage: "sparkles") }
+                    Button {
+                        do { try DemoDataService.load(into: context); message = String(localized: "demo.loaded") }
+                        catch { context.rollback(); message = String(format: String(localized: "error.save.failed"), error.localizedDescription) }
+                    } label: { Label("settings.demo.load", systemImage: "sparkles") }
                     Button("settings.deleteAll", role: .destructive) { showingDeleteAll = true }
                 }
                 Section("settings.privacy") {
@@ -118,17 +124,82 @@ struct SettingsView: View {
             .navigationTitle("tab.me")
             .fileExporter(isPresented: $exporting, document: exportDocument, contentType: exportType, defaultFilename: exportName) { result in if case .failure(let error) = result { message = error.localizedDescription } }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
-                do { let url = try result.get(); guard url.startAccessingSecurityScopedResource() else { throw CocoaError(.fileReadNoPermission) }; defer { url.stopAccessingSecurityScopedResource() }; try restore(BackupService.decode(Data(contentsOf: url))); message = String(localized: "backup.restored") }
+                do { let url = try result.get(); guard url.startAccessingSecurityScopedResource() else { throw CocoaError(.fileReadNoPermission) }; defer { url.stopAccessingSecurityScopedResource() }; try restore(BackupService.decode(Data(contentsOf: url))); NotificationRescheduler.replaceAll(from: context); message = String(localized: "backup.restored") }
                 catch { message = error.localizedDescription }
             }
             .alert("common.notice", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("common.ok") { message = nil } } message: { Text(message ?? "") }
-            .confirmationDialog("settings.delete.confirm", isPresented: $showingDeleteAll, titleVisibility: .visible) { Button("settings.deleteAll", role: .destructive) { deleteAll() } }
+            .confirmationDialog("settings.delete.confirm", isPresented: $showingDeleteAll, titleVisibility: .visible) {
+                Button("settings.deleteAll", role: .destructive) {
+                    do {
+                        try deleteAll()
+                        NotificationRescheduler.replaceAll(from: context)
+                    } catch {
+                        context.rollback()
+                        let template = AppLocalization.string("error.save.failed", defaultValue: "Could not save: %@", locale: locale)
+                        message = String(format: template, locale: locale, error.localizedDescription)
+                    }
+                }
+            }
             .sheet(isPresented: $showingDonation) { DonationView() }
         }
     }
 
+    /// Changing the language also re-schedules pending notifications, whose text is fixed when
+    /// scheduled, so upcoming reminders arrive in the newly chosen language.
+    private var languageBinding: Binding<String> {
+        Binding(
+            get: { settings?.localeCode ?? AppLanguage.preferred().rawValue },
+            set: { code in
+                guard let settings, settings.localeCode != code else { return }
+                settings.localeCode = code
+                settings.updatedAt = Date()
+                guard context.saveReportingFailure(locale: Locale(identifier: code), rollbackOnFailure: true) else { return }
+                NotificationRescheduler.rescheduleAll(
+                    jobs: jobs,
+                    shifts: shifts,
+                    credentialReminders: credentialReminders,
+                    locale: Locale(identifier: code)
+                )
+            }
+        )
+    }
+
+    /// Ranges that keep caution ≤ warning ≤ weekly limit. Built defensively so restored or legacy
+    /// values that are out of order can never produce an invalid range.
+    private var thresholdRanges: (caution: ClosedRange<Int>, warning: ClosedRange<Int>) {
+        let limit = max(1, settings?.weeklyLimitMinutes ?? 1_680)
+        let warning = min(max(1, settings?.warningMinutes ?? 1_560), limit)
+        let caution = min(max(1, settings?.cautionMinutes ?? 1_440), warning)
+        return (1...warning, caution...limit)
+    }
+
+    /// Lowering the weekly limit pulls the caution and warning thresholds down with it, so they stay
+    /// ordered (caution ≤ warning ≤ limit) and the risk levels keep making sense.
+    private var weeklyLimitBinding: Binding<Int> {
+        Binding(
+            get: { settings?.weeklyLimitMinutes ?? 1_680 },
+            set: { value in
+                guard let settings else { return }
+                settings.weeklyLimitMinutes = value
+                settings.warningMinutes = min(settings.warningMinutes, value)
+                settings.cautionMinutes = min(settings.cautionMinutes, settings.warningMinutes)
+                settings.updatedAt = Date()
+                context.saveReportingFailure(locale: locale, rollbackOnFailure: true)
+            }
+        )
+    }
+
     private func binding<T>(_ keyPath: ReferenceWritableKeyPath<UserSettings, T>, default defaultValue: T) -> Binding<T> {
-        Binding(get: { settings?[keyPath: keyPath] ?? defaultValue }, set: { value in settings?[keyPath: keyPath] = value; settings?.updatedAt = Date(); try? context.save() })
+        Binding(
+            get: { settings?[keyPath: keyPath] ?? defaultValue },
+            set: { value in
+                guard let settings else { return }
+                settings[keyPath: keyPath] = value
+                settings.updatedAt = Date()
+                // Roll back on failure so the control shows what is actually stored.
+                context.saveReportingFailure(locale: locale, rollbackOnFailure: true)
+            }
+        )
     }
 
     private func exportBackup() {
@@ -145,22 +216,28 @@ struct SettingsView: View {
                 guard let job = jobs.first(where: { $0.id == shift.jobID }), job.calendarSyncEnabled else { continue }
                 do { shift.calendarEventID = try await CalendarService.shared.upsert(shift: shift, job: job); synced += 1 } catch { message = error.localizedDescription; return }
             }
-            try? context.save(); message = String(format: String(localized: "calendar.synced.count"), synced)
+            guard context.saveReportingFailure(locale: locale) else { return }
+            message = String(format: String(localized: "calendar.synced.count"), synced)
         }
     }
 
-    private func deleteAll() {
-        for document in documents { try? DocumentFileStore.remove(document.localFileName); context.delete(document) }
+    /// Deletes every record, then the stored document files. Files are removed only after the
+    /// database delete is saved, so a failed save can't leave records pointing at missing files.
+    private func deleteAll() throws {
+        let fileNames = documents.map(\.localFileName)
+        documents.forEach(context.delete)
         credentialReminders.forEach(context.delete)
         vacationPeriods.forEach(context.delete)
         payments.forEach(context.delete); breaks.forEach(context.delete); shifts.forEach(context.delete); rules.forEach(context.delete); rates.forEach(context.delete); jobs.forEach(context.delete)
-        settingsList.forEach(context.delete); try? context.save()
+        settingsList.forEach(context.delete)
+        try context.save()
+        fileNames.forEach { try? DocumentFileStore.remove($0) }
     }
 
     private func restore(_ payload: BackupPayload) throws {
         let currentData = try BackupService.encode(settings: settingsList, jobs: jobs, rates: rates, rules: rules, shifts: shifts, breaks: breaks, payments: payments, documents: documents, credentialReminders: credentialReminders, vacationPeriods: vacationPeriods)
         try saveAutomaticBackup(currentData)
-        deleteAll()
+        try deleteAll()
         payload.settings.forEach { r in let m = UserSettings(); m.id = r.id; m.localeCode = r.localeCode; m.currencyCode = CurrencyCatalog.validated(r.currencyCode ?? AppConfiguration.defaultCurrencyCode); m.weekStartDay = r.weekStartDay; m.workLimitEnabled = r.workLimitEnabled; m.weeklyLimitMinutes = r.weeklyLimitMinutes; m.rollingSevenDayCheckEnabled = r.rollingSevenDayCheckEnabled; m.cautionMinutes = r.cautionMinutes; m.warningMinutes = r.warningMinutes; m.disclaimerAcceptedAt = r.disclaimerAcceptedAt; m.onboardingCompleted = r.onboardingCompleted; m.biometricLockEnabled = r.biometricLockEnabled ?? false; context.insert(m) }
         payload.jobs.forEach { r in
             let m = Job(displayName: r.displayName, colorHex: r.colorHex)

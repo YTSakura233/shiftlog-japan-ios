@@ -6,10 +6,12 @@
       "scale" : "1x"
     },
     {
+      "filename" : "launch-mark-v2@2x.png",
       "idiom" : "universal",
       "scale" : "2x"
     },
     {
+      "filename" : "launch-mark-v2@3x.png",
       "idiom" : "universal",
       "scale" : "3x"
     }

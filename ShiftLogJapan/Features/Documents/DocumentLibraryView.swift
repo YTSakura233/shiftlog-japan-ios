@@ -143,8 +143,9 @@ private struct DocumentDetailView: View {
                 Button("common.save") {
                     document.recognizedText = recognizedText
                     document.updatedAt = Date()
-                    try? context.save()
-                    message = String(localized: "document.ocr.saved")
+                    if context.saveReportingFailure(locale: locale) {
+                        message = String(localized: "document.ocr.saved")
+                    }
                 }
             }
             Section {
@@ -156,9 +157,11 @@ private struct DocumentDetailView: View {
         .alert("common.notice", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("common.ok") { message = nil } } message: { Text(message ?? "") }
         .confirmationDialog("document.delete.confirm", isPresented: $showingDelete, titleVisibility: .visible) {
             Button("document.delete", role: .destructive) {
-                try? DocumentFileStore.remove(document.localFileName)
+                let fileName = document.localFileName
                 context.delete(document)
-                try? context.save()
+                // Remove the file only after the record delete is stored.
+                guard context.saveReportingFailure(locale: locale, rollbackOnFailure: true) else { return }
+                try? DocumentFileStore.remove(fileName)
                 dismiss()
             }
         }

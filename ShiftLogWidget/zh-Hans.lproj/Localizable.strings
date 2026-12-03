@@ -1,2 +1,6 @@
 "widget.displayName" = "勤记排班";
 "widget.description" = "查看下一班和本周计划工时。";
+"activity.onShift" = "上班中";
+"activity.plannedEnd" = "计划 %@ 下班";
+"control.clock.title" = "勤记打卡";
+"control.clock.description" = "打开勤记：没在上班时上班打卡，正在上班时下班打卡。";

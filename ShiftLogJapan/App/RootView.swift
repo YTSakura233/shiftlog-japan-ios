@@ -7,18 +7,12 @@ struct RootView: View {
     @State private var splashPhase: LaunchSplashPhase =
         ProcessInfo.processInfo.environment["UITEST_DISABLE_SPLASH"] == "1" ? .finished : .initial
 
-    /// The app content sits slightly scaled down behind the splash and settles to full size as the
-    /// splash zooms away, so the exit reads as one continuous motion instead of a plain cross-fade.
-    private var contentScale: CGFloat {
-        guard !reduceMotion else { return 1 }
-        switch splashPhase {
-        case .initial, .revealed: return 0.94
-        case .exiting, .finished: return 1
-        }
-    }
-
     var body: some View {
         ZStack {
+            // No transform on the app content during the splash: UIKit-backed containers
+            // (TabView, NavigationStack) stop receiving safe-area insets while scaled, so the
+            // tab bar and navigation bar laid out wrongly and jumped into place when the
+            // animation ended. The splash zooms and fades on its own instead.
             Group {
                 if settings.first?.onboardingCompleted == true {
                     MainTabView()
@@ -26,7 +20,6 @@ struct RootView: View {
                     OnboardingView(existingSettings: settings.first)
                 }
             }
-            .scaleEffect(contentScale)
 
             if splashPhase != .finished {
                 LaunchSplashView(phase: splashPhase)
@@ -55,14 +48,23 @@ struct MainTabView: View {
     @Query private var jobs: [Job]
     @Query private var shifts: [Shift]
     @Query private var breaks: [ShiftBreak]
+    @Query private var vacationPeriods: [VacationPeriod]
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.modelContext) private var context
     @State private var selectedTab = 0
+    @State private var clockResult: String?
+    @Environment(\.locale) private var locale
 
     private var widgetSnapshotVersion: Int {
         var hasher = Hasher()
-        settings.forEach { hasher.combine($0.localeCode); hasher.combine($0.currencyCode); hasher.combine($0.updatedAt) }
+        settings.forEach { hasher.combine($0.localeCode); hasher.combine($0.currencyCode); hasher.combine($0.weekStartDay); hasher.combine($0.updatedAt) }
         jobs.forEach { hasher.combine($0.id); hasher.combine($0.displayName); hasher.combine($0.colorHex); hasher.combine($0.updatedAt) }
         shifts.forEach { hasher.combine($0.id); hasher.combine($0.updatedAt); hasher.combine($0.isDeleted) }
         breaks.forEach { hasher.combine($0.id); hasher.combine($0.start); hasher.combine($0.end) }
+        vacationPeriods.forEach { hasher.combine($0.id); hasher.combine($0.startDate); hasher.combine($0.endDate); hasher.combine($0.allowedMinutesPerSevenDays) }
+        settings.forEach { hasher.combine($0.weeklyLimitMinutes); hasher.combine($0.cautionMinutes); hasher.combine($0.warningMinutes) }
+        // The vacation window moves with the day.
+        hasher.combine(Calendar.current.startOfDay(for: Date()))
         return hasher.finalize()
     }
 
@@ -90,8 +92,29 @@ struct MainTabView: View {
                 }
             }
         }
+        // The Control Center button opens the app with this link to clock in or out.
+        .onOpenURL { url in
+            guard AppLinks.isClock(url) else { return }
+            selectedTab = 0
+            let outcome = ClockService.toggle(context: context)
+            ClockService.afterChange(outcome, context: context)
+            clockResult = ClockService.message(for: outcome, locale: locale)
+        }
+        .alert(
+            clockResult ?? "",
+            isPresented: Binding(get: { clockResult != nil }, set: { if !$0 { clockResult = nil } })
+        ) {
+            Button("common.ok") { clockResult = nil }
+        }
         .onChange(of: router.shiftConfirmationRoute) { _, route in
             if route != nil { selectedTab = 0 }
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            // Shift reminders only cover the next two weeks (see NotificationBudget), so the plan
+            // is refreshed whenever the app comes to the foreground.
+            if phase == .active { NotificationRescheduler.replaceAll(from: context) }
+            // Leaving the app after planning the week is when a reminder about its hours helps.
+            if phase == .background { WorkLimitAlerts.evaluate(from: context) }
         }
         .task {
             guard ProcessInfo.processInfo.environment["UITEST_SHIFT_CONFIRMATION_ROUTE"] == "1",
@@ -103,7 +126,14 @@ struct MainTabView: View {
                 jobs: jobs,
                 shifts: shifts,
                 breaks: breaks,
-                localeCode: settings.first?.localeCode ?? AppLanguage.preferred().rawValue
+                localeCode: settings.first?.localeCode ?? AppLanguage.preferred().rawValue,
+                weekStartDay: settings.first?.weekStartDay ?? 2,
+                vacations: ModelAdapters.vacationLimits(vacationPeriods),
+                limits: (
+                    settings.first?.weeklyLimitMinutes ?? 28 * 60,
+                    settings.first?.cautionMinutes ?? 24 * 60,
+                    settings.first?.warningMinutes ?? 26 * 60
+                )
             )
         }
     }

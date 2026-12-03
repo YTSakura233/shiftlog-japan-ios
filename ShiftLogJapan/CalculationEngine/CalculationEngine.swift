@@ -17,15 +17,17 @@ struct PremiumSpec: Codable, Equatable, Sendable {
     let fixedShiftAmount: Decimal
     let stackable: Bool
     let priority: Int
+    /// Applies only on Japanese national holidays (see `JapaneseHolidays`).
+    let holidaysOnly: Bool
 
     init(
         id: UUID = UUID(), name: String, startMinutesFromMidnight: Int = 0,
         endMinutesFromMidnight: Int = 1_440, weekdays: Set<Int> = [],
         specificDate: Date? = nil, percentage: Decimal = 0,
         fixedHourlyAmount: Decimal = 0, fixedShiftAmount: Decimal = 0,
-        stackable: Bool = true, priority: Int = 0
+        stackable: Bool = true, priority: Int = 0, holidaysOnly: Bool = false
     ) {
-        self.id = id; self.name = name
+        self.id = id; self.name = name; self.holidaysOnly = holidaysOnly
         self.startMinutesFromMidnight = startMinutesFromMidnight
         self.endMinutesFromMidnight = endMinutesFromMidnight
         self.weekdays = weekdays; self.specificDate = specificDate
@@ -43,6 +45,48 @@ struct WageCalculation: Equatable, Sendable {
     let total: Decimal
     let premiumMinutes: [String: Int]
     let appliedRuleNames: [String]
+    /// Minutes paid at the statutory overtime rate (over 8 hours a day or 40 hours a week).
+    var overtimeMinutes = 0
+    /// Minutes worked on the job's statutory rest day.
+    var restDayMinutes = 0
+    /// Minutes this shift added to its workday's total, for the 8-hour daily limit.
+    var countedDayMinutes = 0
+    /// Minutes this shift added to its week's total, for the 40-hour weekly limit.
+    var countedWeekMinutes = 0
+
+    /// The same calculation with a different transport amount (after monthly transport rules).
+    func replacingTransport(_ newTransport: Decimal) -> WageCalculation {
+        var copy = WageCalculation(
+            rawMinutes: rawMinutes, effectiveMinutes: effectiveMinutes, baseWage: baseWage,
+            premiumWage: premiumWage, transport: newTransport, total: total - transport + newTransport,
+            premiumMinutes: premiumMinutes, appliedRuleNames: appliedRuleNames
+        )
+        copy.overtimeMinutes = overtimeMinutes
+        copy.restDayMinutes = restDayMinutes
+        copy.countedDayMinutes = countedDayMinutes
+        copy.countedWeekMinutes = countedWeekMinutes
+        return copy
+    }
+}
+
+/// Japan's Labour Standards Act premiums that depend on other shifts: at least 25% for time over
+/// 8 hours in a workday or 40 hours in a week, and at least 35% for work on the statutory weekly
+/// rest day (法定休日). Rest-day hours don't count towards the 8 or 40 hours. The caller supplies
+/// what earlier shifts for the same employer already used up (see `WageBatch`).
+struct StatutoryOvertimeContext: Equatable, Sendable {
+    static let dailyLimitMinutes = 8 * 60
+    static let weeklyLimitMinutes = 40 * 60
+    static let overtimeRate = Decimal(string: "0.25")!
+    static let restDayRate = Decimal(string: "0.35")!
+
+    /// Minutes already counted on this shift's workday (the day it starts).
+    var priorDayMinutes = 0
+    /// Minutes already counted in this shift's week.
+    var priorWeekMinutes = 0
+    /// Rest-day weekday, 1 (Sunday) to 7, or nil when none is set.
+    var restWeekday: Int?
+    var overtimeName = "Overtime"
+    var restDayName = "Statutory rest day"
 }
 
 enum CalculationError: LocalizedError, Equatable {
@@ -87,6 +131,7 @@ enum CalculationEngine {
         deduction: Decimal = 0, roundingInterval: Int = 1,
         roundingDirection: RoundingDirection = .nearest, wageRoundingUnit: Int = 1,
         currencyFractionDigits: Int = 0,
+        overtime: StatutoryOvertimeContext? = nil,
         calendar: Calendar = .current
     ) throws -> WageCalculation {
         try validate(start: start, end: end, breaks: breaks)
@@ -98,11 +143,50 @@ enum CalculationEngine {
         var counts: [String: Int] = [:]
         var rulesApplied = Set<String>()
         var fixedShiftApplied = Set<UUID>()
+        var overtimeMinutes = 0
+        var restDayMinutes = 0
+        var countedDay = 0
+        var countedWeek = 0
 
+        // Premiums are counted over the same paid minutes as the base wage: when rounding removes
+        // minutes they come off the end of the shift, and minutes added by rounding up are treated
+        // as worked straight after the end. Previously the base used rounded minutes while premiums
+        // used every worked minute, so the two parts of the same shift disagreed.
+        var paidMinutesLeft = roundedMinutes
         var cursor = start
-        while cursor < end {
-            let next = min(cursor.addingTimeInterval(60), end)
-            if next.timeIntervalSince(cursor) >= 59.9, !isBreakMinute(cursor, breaks: breaks) {
+        let lastCursor = end.addingTimeInterval(Double(max(0, roundedMinutes - rawMinutes) + 1) * 60)
+        while paidMinutesLeft > 0, cursor < lastCursor {
+            let isPaidMinute: Bool
+            if cursor < end {
+                let next = min(cursor.addingTimeInterval(60), end)
+                isPaidMinute = next.timeIntervalSince(cursor) >= 59.9 && !isBreakMinute(cursor, breaks: breaks)
+            } else {
+                isPaidMinute = true
+            }
+            if isPaidMinute {
+                paidMinutesLeft -= 1
+                if let overtime {
+                    if let restWeekday = overtime.restWeekday, calendar.component(.weekday, from: cursor) == restWeekday {
+                        premium += minuteRate * StatutoryOvertimeContext.restDayRate
+                        restDayMinutes += 1
+                        counts[overtime.restDayName, default: 0] += 1
+                        rulesApplied.insert(overtime.restDayName)
+                    } else {
+                        let dayTotal = overtime.priorDayMinutes + countedDay
+                        let weekTotal = overtime.priorWeekMinutes + countedWeek
+                        countedDay += 1
+                        if dayTotal >= StatutoryOvertimeContext.dailyLimitMinutes || weekTotal >= StatutoryOvertimeContext.weeklyLimitMinutes {
+                            // Daily overtime isn't also counted towards the week, so the same
+                            // hour is never paid as overtime twice.
+                            premium += minuteRate * StatutoryOvertimeContext.overtimeRate
+                            overtimeMinutes += 1
+                            counts[overtime.overtimeName, default: 0] += 1
+                            rulesApplied.insert(overtime.overtimeName)
+                        } else {
+                            countedWeek += 1
+                        }
+                    }
+                }
                 let matchingRules = premiums.filter { Self.matches($0, at: cursor, calendar: calendar) }
                 let stackable = matchingRules.filter { $0.stackable }
                 let exclusive = matchingRules.filter { !$0.stackable }.max { $0.priority < $1.priority }
@@ -117,7 +201,7 @@ enum CalculationEngine {
                     }
                 }
             }
-            cursor = next
+            cursor = cursor.addingTimeInterval(60)
         }
 
         let roundedBase = roundMoney(base, unit: wageRoundingUnit, fractionDigits: currencyFractionDigits)
@@ -127,7 +211,9 @@ enum CalculationEngine {
             rawMinutes: rawMinutes, effectiveMinutes: roundedMinutes,
             baseWage: roundedBase, premiumWage: roundedPremium,
             transport: transport, total: total,
-            premiumMinutes: counts, appliedRuleNames: rulesApplied.sorted()
+            premiumMinutes: counts, appliedRuleNames: rulesApplied.sorted(),
+            overtimeMinutes: overtimeMinutes, restDayMinutes: restDayMinutes,
+            countedDayMinutes: countedDay, countedWeekMinutes: countedWeek
         )
     }
 
@@ -163,6 +249,7 @@ enum CalculationEngine {
 
     private static func matches(_ rule: PremiumSpec, at date: Date, calendar: Calendar) -> Bool {
         if let specific = rule.specificDate, !calendar.isDate(date, inSameDayAs: specific) { return false }
+        if rule.holidaysOnly, !JapaneseHolidays.isHoliday(date) { return false }
         let weekday = calendar.component(.weekday, from: date)
         if !rule.weekdays.isEmpty, !rule.weekdays.contains(weekday) { return false }
         let comps = calendar.dateComponents([.hour, .minute], from: date)

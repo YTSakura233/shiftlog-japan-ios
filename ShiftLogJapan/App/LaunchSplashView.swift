@@ -34,6 +34,10 @@ struct LaunchSplashView: View {
             // Keep the mark exactly where the storyboard draws it until the reveal starts.
             .offset(y: isRevealed ? -24 : 0)
         }
+        // The storyboard centres the mark on the whole screen, not the safe area. Centring in the
+        // safe area put the mark lower on notched iPhones and to one side on displays whose
+        // status bar runs down an edge (iPhone Duo outer screen), so the hand-off showed two marks.
+        .ignoresSafeArea()
         .opacity(isExiting ? 0 : 1)
         .allowsHitTesting(!isExiting)
         .accessibilityElement(children: .combine)

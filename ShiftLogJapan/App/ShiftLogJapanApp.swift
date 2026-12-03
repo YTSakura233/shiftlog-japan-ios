@@ -5,7 +5,17 @@ import SwiftData
 struct ShiftLogJapanApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
-    private let container: ModelContainer = {
+    var body: some Scene {
+        WindowGroup { RootView() }
+            .modelContainer(AppModelContainer.shared)
+    }
+}
+
+/// The app's one SwiftData container, shared by the UI and by shortcuts (App Intents), which run in
+/// the app's process without a window.
+@MainActor
+enum AppModelContainer {
+    static let shared: ModelContainer = {
         let schema = Schema([
             UserSettings.self, Job.self, WageRate.self, PremiumRule.self,
             Shift.self, ShiftBreak.self, Payment.self, EmploymentDocument.self,
@@ -58,9 +68,4 @@ struct ShiftLogJapanApp: App {
             fatalError("Unable to create local data store: \(error.localizedDescription)")
         }
     }()
-
-    var body: some Scene {
-        WindowGroup { RootView() }
-            .modelContainer(container)
-    }
 }

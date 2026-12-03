@@ -24,7 +24,7 @@ struct FormErrorSummary: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .foregroundStyle(.red)
+        .foregroundStyle(Color.statusDanger)
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(String(localized: "form.errors.accessibility"))
@@ -39,7 +39,9 @@ struct InlineFieldError: View {
     var body: some View {
         Label(message, systemImage: "exclamationmark.circle.fill")
             .font(.caption)
-            .foregroundStyle(.red)
+            .foregroundStyle(Color.statusDanger)
+            // Long conflict messages wrap instead of ending in "…".
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("form.error.inline")
     }
 }

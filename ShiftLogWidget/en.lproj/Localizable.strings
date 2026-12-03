@@ -1,2 +1,6 @@
 "widget.displayName" = "勤记 Schedule";
 "widget.description" = "See your next shift and this week's scheduled hours.";
+"activity.onShift" = "On shift";
+"activity.plannedEnd" = "Planned to end %@";
+"control.clock.title" = "Clock In/Out";
+"control.clock.description" = "Opens 勤记 to clock in, or clock out if a shift is running.";

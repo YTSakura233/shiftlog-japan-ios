@@ -3,6 +3,7 @@ import SwiftData
 
 struct JobsView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \Job.createdAt) private var jobs: [Job]
     @Query private var rates: [WageRate]
     @Query private var settings: [UserSettings]
@@ -29,9 +30,15 @@ struct JobsView: View {
                                             if !job.isActive { Text("job.inactive").font(.caption).foregroundStyle(.secondary) }
                                         }
                                         Text(job.employerName.isEmpty ? job.locationName : job.employerName).font(.subheadline).foregroundStyle(.secondary)
+                                        // At accessibility sizes the wage moves under the name so the amount isn't split across lines.
+                                        if dynamicTypeSize.isAccessibilitySize {
+                                            Text(money(currentRate(job.id))).font(.subheadline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+                                        }
                                     }
                                     Spacer()
-                                    Text(money(currentRate(job.id))).font(.subheadline.monospacedDigit())
+                                    if !dynamicTypeSize.isAccessibilitySize {
+                                        Text(money(currentRate(job.id))).font(.subheadline.monospacedDigit()).lineLimit(1)
+                                    }
                                     Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                                 }
                             }.buttonStyle(.plain)
@@ -95,6 +102,7 @@ struct JobEditorView: View {
     @State private var breakMinutes = 60
     @State private var transportKind = TransportKind.none
     @State private var transport: Decimal = 0
+    @State private var transportCap: Decimal = 0
     @State private var roundingInterval = 1
     @State private var roundingDirection = RoundingDirection.nearest
     @State private var payClosingDay = 31
@@ -109,6 +117,10 @@ struct JobEditorView: View {
     @State private var shiftEndReminderEnabled = true
     @State private var calendarSync = false
     @State private var deepNightPremium = true
+    @State private var statutoryOvertime = true
+    @State private var restWeekday = 0
+    @State private var holidayPremium = false
+    @State private var holidayPercent = 25
     @State private var notes = ""
     @State private var isActive = true
     @State private var issues: [FormIssue] = []
@@ -142,6 +154,7 @@ struct JobEditorView: View {
         _breakMinutes = State(initialValue: job.defaultBreakMinutes)
         _transportKind = State(initialValue: job.transportKind)
         _transport = State(initialValue: job.transportAmount)
+        _transportCap = State(initialValue: job.transportMonthlyCap)
         _roundingInterval = State(initialValue: min(max(job.roundingIntervalMinutes, 1), 60))
         _roundingDirection = State(initialValue: job.roundingDirection)
         _payClosingDay = State(initialValue: job.payClosingDay)
@@ -157,6 +170,8 @@ struct JobEditorView: View {
         _calendarSync = State(initialValue: job.calendarSyncEnabled)
         _notes = State(initialValue: job.notes)
         _isActive = State(initialValue: job.isActive)
+        _statutoryOvertime = State(initialValue: job.statutoryOvertimeEnabled)
+        _restWeekday = State(initialValue: (1...7).contains(job.statutoryRestWeekday) ? job.statutoryRestWeekday : 0)
     }
 
     var body: some View {
@@ -210,6 +225,31 @@ struct JobEditorView: View {
                         if let issue = issue(for: FieldID.wage) { InlineFieldError(message: issue.message) }
                         minimumWageNotice
                         Toggle("job.deepNight", isOn: $deepNightPremium)
+                        Toggle(isOn: $statutoryOvertime) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("job.statutoryOvertime")
+                                Text("job.statutoryOvertime.detail").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("job.statutoryOvertime")
+                        if statutoryOvertime {
+                            Picker("job.restDay", selection: $restWeekday) {
+                                Text("job.restDay.none").tag(0)
+                                ForEach(1...7, id: \.self) { Text(weekdayName($0)).tag($0) }
+                            }
+                            .accessibilityIdentifier("job.restDay")
+                        }
+                        Toggle(isOn: $holidayPremium) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("job.holidayPremium")
+                                Text("job.holidayPremium.detail").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("job.holidayPremium")
+                        if holidayPremium {
+                            IntegerField("job.holidayPremium.percent", value: $holidayPercent, in: 1...200, unit: "%")
+                                .accessibilityIdentifier("job.holidayPremium.percent")
+                        }
                         // Any interval from 1 minute to 1 hour; 1 minute means no rounding.
                         DurationField("job.rounding.interval", minutes: $roundingInterval, in: 1...60)
                             .accessibilityIdentifier("job.rounding.interval")
@@ -217,6 +257,14 @@ struct JobEditorView: View {
                             Text("round.down").tag(RoundingDirection.down)
                             Text("round.nearest").tag(RoundingDirection.nearest)
                             Text("round.up").tag(RoundingDirection.up)
+                        }
+                        if roundingDirection == .down && roundingInterval > 1 {
+                            // Japanese labour rules pay every minute worked; rounding each day's
+                            // hours down is generally not allowed, so say so where it is chosen.
+                            Label("job.rounding.down.warning", systemImage: "exclamationmark.triangle")
+                                .font(.footnote)
+                                .foregroundStyle(Color.statusCaution)
+                                .accessibilityIdentifier("job.rounding.down.warning")
                         }
                     }
                     .id(FieldID.wage)
@@ -234,9 +282,18 @@ struct JobEditorView: View {
                             Text("transport.none").tag(TransportKind.none)
                             Text("transport.perShift").tag(TransportKind.perShift)
                             Text("transport.manual").tag(TransportKind.manual)
+                            Text("transport.commuterPass").tag(TransportKind.commuterPass)
                         }
                         if transportKind == .perShift {
                             MoneyField("shift.transport", amount: $transport, currencyCode: currencyCode, maximum: 1_000_000, accessibilityID: "job.transport")
+                        }
+                        if transportKind == .commuterPass {
+                            MoneyField("transport.pass.monthly", amount: $transport, currencyCode: currencyCode, maximum: 1_000_000, accessibilityID: "job.transport.pass")
+                            Text("transport.pass.detail").font(.caption).foregroundStyle(.secondary)
+                        }
+                        if transportKind == .perShift || transportKind == .manual {
+                            MoneyField("transport.cap", amount: $transportCap, currencyCode: currencyCode, maximum: 1_000_000, accessibilityID: "job.transport.cap")
+                            Text("transport.cap.detail").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     Section("job.section.pay") {
@@ -307,7 +364,11 @@ struct JobEditorView: View {
                 if let job {
                     let current = ModelAdapters.wageRate(for: job.id, on: Date(), rates: rates)
                     hourlyText = WageInputParser.format(current, currencyCode: currencyCode, locale: locale)
-                    deepNightPremium = rules.contains { $0.jobID == job.id && $0.name == "Deep Night 22:00–05:00" && $0.enabled && $0.effectiveTo == nil }
+                    deepNightPremium = rules.contains { $0.jobID == job.id && $0.name == PremiumRuleNames.deepNight && $0.enabled && $0.effectiveTo == nil }
+                    if let holiday = rules.first(where: { $0.jobID == job.id && $0.kind == .holiday && $0.enabled && $0.effectiveTo == nil }) {
+                        holidayPremium = true
+                        holidayPercent = NSDecimalNumber(decimal: holiday.percentage * 100).intValue
+                    }
                 }
             }
             .onChange(of: name) { _, _ in clearResolvedIssues() }
@@ -389,16 +450,16 @@ struct JobEditorView: View {
             case .missingPrefecture:
                 Label("minimumWage.selectPrefecture", systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
             case .unavailable:
-                Label("minimumWage.unavailable", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                Label("minimumWage.unavailable", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Color.statusCaution)
             case .stale(let record):
                 VStack(alignment: .leading, spacing: 4) {
                     Label("minimumWage.stale", systemImage: "internaldrive")
                     minimumWageSourceDate(record)
-                }.font(.caption).foregroundStyle(.orange)
+                }.font(.caption).foregroundStyle(Color.statusCaution)
             case .below(let record):
                 VStack(alignment: .leading, spacing: 4) {
                     Label(String(format: String(localized: "minimumWage.below"), money(record.hourlyAmount)), systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.statusDanger)
                     minimumWageSourceDate(record)
                 }.font(.caption)
             case .compliant(let record):
@@ -434,6 +495,7 @@ struct JobEditorView: View {
         target.defaultBreakMinutes = breakMinutes
         target.transportKindRaw = transportKind.rawValue
         target.transportAmount = transport
+        target.transportMonthlyCap = (transportKind == .perShift || transportKind == .manual) ? transportCap : 0
         target.roundingIntervalMinutes = roundingInterval
         target.roundingDirectionRaw = roundingDirection.rawValue
         target.payClosingDay = payClosingDay
@@ -449,6 +511,8 @@ struct JobEditorView: View {
         target.calendarSyncEnabled = calendarSync
         target.notes = notes
         target.isActive = isActive
+        target.statutoryOvertimeEnabled = statutoryOvertime
+        target.statutoryRestWeekday = statutoryOvertime ? restWeekday : 0
         target.updatedAt = Date()
 
         let current = rates.filter { $0.jobID == target.id && $0.effectiveTo == nil }.sorted { $0.effectiveFrom > $1.effectiveFrom }.first
@@ -460,11 +524,11 @@ struct JobEditorView: View {
             context.insert(WageRate(jobID: target.id, hourlyAmount: hourlyAmount))
         }
 
-        let deepNight = rules.first { $0.jobID == target.id && $0.name == "Deep Night 22:00–05:00" && $0.effectiveTo == nil }
+        let deepNight = rules.first { $0.jobID == target.id && $0.name == PremiumRuleNames.deepNight && $0.effectiveTo == nil }
         if deepNightPremium {
             if let deepNight { deepNight.enabled = true }
             else {
-                let rule = PremiumRule(jobID: target.id, name: "Deep Night 22:00–05:00", percentage: Decimal(string: "0.25")!)
+                let rule = PremiumRule(jobID: target.id, name: PremiumRuleNames.deepNight, percentage: Decimal(string: "0.25")!)
                 rule.startMinutesFromMidnight = 22 * 60
                 rule.endMinutesFromMidnight = 5 * 60
                 rule.stackable = true
@@ -473,6 +537,28 @@ struct JobEditorView: View {
             }
         } else {
             deepNight?.effectiveTo = Date()
+        }
+
+        // Holiday premium: one open-ended rule per job. A changed percentage closes the old rule and
+        // starts a new one, so shifts already worked keep the rate that applied to them.
+        let holiday = rules.first { $0.jobID == target.id && $0.kind == .holiday && $0.effectiveTo == nil }
+        let holidayRate = Decimal(holidayPercent) / 100
+        if holidayPremium {
+            if let holiday, holiday.percentage == holidayRate { holiday.enabled = true }
+            else {
+                let now = Date()
+                holiday?.effectiveTo = now
+                let rule = PremiumRule(jobID: target.id, name: PremiumRuleNames.holiday, percentage: holidayRate)
+                rule.kindRaw = PremiumKind.holiday.rawValue
+                rule.startMinutesFromMidnight = 0
+                rule.endMinutesFromMidnight = 1_440
+                rule.stackable = true
+                rule.priority = 90
+                rule.effectiveFrom = holiday == nil ? Date.distantPast : now
+                context.insert(rule)
+            }
+        } else {
+            holiday?.effectiveTo = Date()
         }
         do {
             try context.save()

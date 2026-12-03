@@ -51,6 +51,13 @@
 3. 直接运行；模拟器不需要代码签名。
 4. 真机运行前，在 Signing & Capabilities 中选择自己的 Team，把 App 与 Widget 的示例 Bundle ID 改成自己的标识，并为两个目标启用同一个 App Groups capability。
 
+Android 客户端位于 [`android/`](android/README.md)，可使用 Android Studio 打开该目录，或在 JDK 17 与 Android SDK 35 环境中运行：
+
+```sh
+cd android
+./gradlew testDebugUnitTest assembleDebug
+```
+
 命令行无签名构建：
 
 ```sh
@@ -96,9 +103,9 @@ xcodebuild -project ShiftLogJapan.xcodeproj \
 
 ## 发布前配置
 
-- 替换 App、Widget、单元测试和 UI 测试目标中的示例 Bundle ID，并选择自己的开发 Team。
-- 将 `group.com.example.shiftlogjapan` 替换为自己的 App Group 标识，并在 Apple Developer 与 Xcode 中为 App、Widget 两个目标启用完全相同的 App Groups capability；否则真机小组件无法读取排班摘要。
-- 当前主 App Bundle ID 仍是示例值 `com.example.shiftlogjapan`；发布前必须改成与 App Store Connect 中登记完全一致的正式标识。
+- 主 App Bundle ID 为 `io.github.ytsakura233.qinji`（小组件、单元测试、UI 测试分别加 `.widget`、`.tests`、`.uitests`）；在 App Store Connect 中登记相同标识，并选择自己的开发 Team。
+- App Group 暂时置空（开发者账号尚未注册），此时小组件只显示空状态，控制中心打卡按钮不受影响。注册后使用 `group.io.github.ytsakura233.qinji`：同时填写 App 与 Widget 的 entitlements、`AppConfiguration.appGroupIdentifier` 和 `ShiftLogWidgetConstants.appGroupIdentifier`，并在 Apple Developer 中为两个目标启用同一个 App Groups capability。
+- 当前版本 27.0.0（build 1）。
 - 工程明确不启用 CloudKit、推送、联网 entitlement 或远程软件包；App Group 只用于主 App 与小组件之间的本机数据共享。
 - 发布新版前应复核随 App 打包的离线制度说明日期、最低工资数据与隐私声明。
 - 不要提交真实用户数据、备份、签名材料、开发者 Team、私有产品 ID 或软著申请资料；相关本地文件已由 `.gitignore` 排除。

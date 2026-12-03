@@ -18,10 +18,12 @@ enum ShiftStatus: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-enum PremiumKind: String, Codable, CaseIterable { case timeRange, weekday, specificDate }
+enum PremiumKind: String, Codable, CaseIterable { case timeRange, weekday, specificDate, holiday }
 enum RoundingDirection: String, Codable, CaseIterable { case down, nearest, up }
 enum TransportKind: String, Codable, CaseIterable, Identifiable {
-    case none, perShift, manual
+    /// `commuterPass`: the employer pays a monthly pass allowance (the job's transport amount)
+    /// instead of per-shift fares.
+    case none, perShift, manual, commuterPass
     var id: String { rawValue }
 }
 
@@ -198,6 +200,14 @@ enum CredentialReminderType: String, Codable, CaseIterable, Identifiable {
     var calendarSyncEnabled: Bool = false
     var notes: String = ""
     var isActive: Bool = true
+    /// Adds the Labour Standards Act overtime (25% over 8 h/day or 40 h/week) and statutory rest
+    /// day (35%) premiums. Off for jobs saved before this existed, so their totals don't change
+    /// until the user turns it on; new jobs start with it on.
+    var statutoryOvertimeEnabled: Bool = false
+    /// The statutory weekly rest day, 1 (Sunday) to 7; 0 when the contract doesn't name one.
+    var statutoryRestWeekday: Int = 0
+    /// Most a month's per-shift transport allowances add up to; 0 means no cap.
+    var transportMonthlyCap: Decimal = 0
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 

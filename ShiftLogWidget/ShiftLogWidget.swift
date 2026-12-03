@@ -2,7 +2,8 @@ import SwiftUI
 import WidgetKit
 
 private enum ShiftLogWidgetConstants {
-    static let appGroupIdentifier = "group.com.example.shiftlogjapan"
+    /// Empty until the developer account is registered; must match `AppConfiguration.appGroupIdentifier`.
+    static let appGroupIdentifier: String? = nil
     static let storageKey = "shiftlog.widget.snapshot.v1"
     static let kind = "ShiftLogSummaryWidget"
 }
@@ -15,10 +16,27 @@ private struct WidgetShift: Codable, Equatable {
     let effectiveMinutes: Int
 }
 
+private struct WidgetWeekTotal: Codable, Equatable {
+    let start: Date
+    let end: Date
+    let minutes: Int
+    let shiftCount: Int
+}
+
+private struct WidgetDayTotal: Codable, Equatable {
+    let start: Date
+    let end: Date
+    let minutes: Int
+}
+
 private struct WidgetSnapshot: Codable, Equatable {
     let generatedAt: Date
     let localeCode: String
     let scheduledShifts: [WidgetShift]
+    /// Precomputed by the app with the user's week start day; absent in older snapshots.
+    let weeklyTotals: [WidgetWeekTotal]?
+    /// Days inside a vacation period, where the app shows rolling seven-day hours instead.
+    let vacationDays: [WidgetDayTotal]?
 }
 
 private struct ShiftLogEntry: TimelineEntry {
@@ -27,6 +45,8 @@ private struct ShiftLogEntry: TimelineEntry {
     let nextShift: WidgetShift?
     let weeklyMinutes: Int
     let weeklyShiftCount: Int
+    /// The hours are the rolling seven days of a vacation period, not the calendar week.
+    var isVacationWindow = false
 
     static let placeholder = ShiftLogEntry(
         date: Date(),
@@ -69,22 +89,35 @@ private struct ShiftLogProvider: TimelineProvider {
         let snapshot = snapshot ?? loadSnapshot()
         let shifts = snapshot?.scheduledShifts ?? []
         let next = shifts.first { $0.end > date }
-        let week = Calendar.current.dateInterval(of: .weekOfYear, for: date)
-        let weekly = shifts.filter { shift in
-            guard let week else { return false }
-            return shift.start < week.end && shift.end > week.start
+        let weeklyMinutes: Int
+        let weeklyShiftCount: Int
+        if let total = snapshot?.weeklyTotals?.first(where: { $0.start <= date && date < $0.end }) {
+            weeklyMinutes = total.minutes
+            weeklyShiftCount = total.shiftCount
+        } else {
+            // Fallback for snapshots written before weekly totals existed.
+            let week = Calendar.current.dateInterval(of: .weekOfYear, for: date)
+            let weekly = shifts.filter { shift in
+                guard let week else { return false }
+                return shift.start < week.end && shift.end > week.start
+            }
+            weeklyMinutes = weekly.reduce(0) { $0 + $1.effectiveMinutes }
+            weeklyShiftCount = weekly.count
         }
+        let vacationDay = snapshot?.vacationDays?.first { $0.start <= date && date < $0.end }
         return ShiftLogEntry(
             date: date,
             localeCode: snapshot?.localeCode ?? "en",
             nextShift: next,
-            weeklyMinutes: weekly.reduce(0) { $0 + $1.effectiveMinutes },
-            weeklyShiftCount: weekly.count
+            weeklyMinutes: vacationDay?.minutes ?? weeklyMinutes,
+            weeklyShiftCount: weeklyShiftCount,
+            isVacationWindow: vacationDay != nil
         )
     }
 
     private func loadSnapshot() -> WidgetSnapshot? {
-        guard let defaults = UserDefaults(suiteName: ShiftLogWidgetConstants.appGroupIdentifier),
+        guard let group = ShiftLogWidgetConstants.appGroupIdentifier,
+              let defaults = UserDefaults(suiteName: group),
               let data = defaults.data(forKey: ShiftLogWidgetConstants.storageKey) else { return nil }
         return try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
     }
@@ -104,6 +137,7 @@ private struct WidgetCopy {
     var nextShift: String { value(zhHans: "下一班", zhHant: "下一班", ja: "次のシフト", en: "Next shift") }
     var noShift: String { value(zhHans: "暂无安排", zhHant: "暫無安排", ja: "予定なし", en: "No shift") }
     var thisWeek: String { value(zhHans: "本周", zhHant: "本週", ja: "今週", en: "This week") }
+    var vacationWindow: String { value(zhHans: "休假·近7天", zhHant: "休假·近7天", ja: "長期休暇・7日間", en: "Vacation · 7 days") }
     var shifts: String { value(zhHans: "个班次", zhHant: "個班次", ja: "件", en: "shifts") }
     var openApp: String { value(zhHans: "打开 App 添加班次", zhHant: "打開 App 新增班次", ja: "Appでシフトを追加", en: "Add a shift in the app") }
 
@@ -200,7 +234,7 @@ private struct ShiftLogWidgetView: View {
                 Text(copy.openApp).font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            Text("\(copy.thisWeek) · \(duration(entry.weeklyMinutes))")
+            Text("\(entry.isVacationWindow ? copy.vacationWindow : copy.thisWeek) · \(duration(entry.weeklyMinutes))")
                 .font(.caption.weight(.medium))
                 .privacySensitive()
         }
@@ -228,7 +262,7 @@ private struct ShiftLogWidgetView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 7) {
-                Text(copy.thisWeek).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(entry.isVacationWindow ? copy.vacationWindow : copy.thisWeek).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Text(duration(entry.weeklyMinutes)).font(.title2.bold().monospacedDigit()).privacySensitive()
                 Text("\(entry.weeklyShiftCount) \(copy.shifts)")
                     .font(.caption)
@@ -263,6 +297,8 @@ struct ShiftLogSummaryWidget: Widget {
 struct ShiftLogWidgets: WidgetBundle {
     var body: some Widget {
         ShiftLogSummaryWidget()
+        ShiftLiveActivity()
+        ClockControl()
     }
 }
 

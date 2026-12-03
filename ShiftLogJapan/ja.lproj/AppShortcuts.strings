@@ -1,0 +1,4 @@
+"Clock in with ${applicationName}" = "${applicationName}で出勤";
+"Start my shift in ${applicationName}" = "${applicationName}で勤務開始";
+"Clock out with ${applicationName}" = "${applicationName}で退勤";
+"End my shift in ${applicationName}" = "${applicationName}で勤務終了";

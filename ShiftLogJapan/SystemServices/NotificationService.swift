@@ -10,6 +10,7 @@ protocol NotificationProviding: Sendable {
     func cancelPayReminder(jobID: UUID) async
     func scheduleCredentialReminders(reminderID: UUID, dueDate: Date, daysBefore: [Int], title: String, enabled: Bool, locale: Locale) async
     func cancelCredentialReminders(reminderID: UUID) async
+    func cancelShiftReminders(except keep: Set<UUID>) async
 }
 
 final class NotificationService: NotificationProviding, @unchecked Sendable {
@@ -75,10 +76,30 @@ final class NotificationService: NotificationProviding, @unchecked Sendable {
         }
     }
 
+    /// Shows a notification straight away (a one-second trigger, the shortest iOS allows).
+    func postNow(identifier: String, text: NotificationText) async {
+        let request = UNNotificationRequest(
+            identifier: identifier,
+            content: makeContent(text),
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+        )
+        try? await center.add(request)
+    }
+
     /// Removes every pending reminder this app scheduled. Used before re-scheduling from scratch
     /// (restore, delete all) so reminders for records that no longer exist don't linger.
     func removeAllPending() {
         center.removeAllPendingNotificationRequests()
+    }
+
+    /// Withdraws every pending shift reminder (start, end and the legacy identifier) whose shift
+    /// is not in `keep`.
+    func cancelShiftReminders(except keep: Set<UUID>) async {
+        let identifiers = await center.pendingNotificationRequests().map(\.identifier).filter { identifier in
+            guard identifier.hasPrefix("shift."), let id = UUID(uuidString: String(identifier.suffix(36))) else { return false }
+            return !keep.contains(id)
+        }
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
     }
 
     func cancelCredentialReminders(reminderID: UUID) async {
@@ -143,6 +164,20 @@ enum NotificationContentBuilder {
         return NotificationText(
             title: text("notification.credential.title", "Document and permit reminder", locale),
             body: String(format: template, locale: locale, title, daysBefore)
+        )
+    }
+
+    static func workLimit(_ alert: WorkLimitAlert, locale: Locale) -> NotificationText {
+        let hours = DurationFormatter.string(minutes: alert.minutes)
+        let limit = DurationFormatter.string(minutes: alert.limitMinutes)
+        let weekKey = alert.isNextWeek ? "notification.limit.nextWeek" : "notification.limit.thisWeek"
+        let week = text(weekKey, alert.isNextWeek ? "Next week" : "This week", locale)
+        let title = alert.level == .exceeded
+            ? text("notification.limit.exceeded.title", "Over your weekly hours", locale)
+            : text("notification.limit.approaching.title", "Close to your weekly hours", locale)
+        return NotificationText(
+            title: title,
+            body: format("notification.limit.body", "%@: %@ scheduled of %@.", locale, week, hours, limit)
         )
     }
 

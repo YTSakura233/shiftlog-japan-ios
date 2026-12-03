@@ -4,15 +4,20 @@ import SwiftData
 @MainActor enum DemoDataService {
     static func load(into context: ModelContext) throws {
         let calendar = Calendar.current
-        let convenience = Job(displayName: String(localized: "demo.convenience"), employerName: "Demo Mart", colorHex: AppTheme.palette[0])
+        // Job names follow the in-app language, which can differ from the system language.
+        let settings = (try? context.fetch(FetchDescriptor<UserSettings>()))?.first
+        let locale = Locale(identifier: settings?.localeCode ?? AppLanguage.preferred().rawValue)
+        let convenienceName = AppLocalization.string("demo.convenience", defaultValue: "Convenience store", locale: locale)
+        let restaurantName = AppLocalization.string("demo.restaurant", defaultValue: "Restaurant", locale: locale)
+        let convenience = Job(displayName: convenienceName, employerName: "Demo Mart", colorHex: AppTheme.palette[0])
         convenience.defaultStartHour = 21; convenience.defaultEndHour = 2; convenience.defaultBreakMinutes = 15
-        let restaurant = Job(displayName: String(localized: "demo.restaurant"), employerName: "Demo Kitchen", colorHex: AppTheme.palette[3])
+        let restaurant = Job(displayName: restaurantName, employerName: "Demo Kitchen", colorHex: AppTheme.palette[3])
         restaurant.defaultStartHour = 11; restaurant.defaultEndHour = 17; restaurant.defaultBreakMinutes = 30
         restaurant.transportKindRaw = TransportKind.perShift.rawValue; restaurant.transportAmount = 500
         context.insert(convenience); context.insert(restaurant)
         context.insert(WageRate(jobID: convenience.id, hourlyAmount: 1_200))
         context.insert(WageRate(jobID: restaurant.id, hourlyAmount: 1_300))
-        let night = PremiumRule(jobID: convenience.id, name: "Deep Night 22:00–05:00", percentage: Decimal(string: "0.25")!)
+        let night = PremiumRule(jobID: convenience.id, name: PremiumRuleNames.deepNight, percentage: Decimal(string: "0.25")!)
         night.startMinutesFromMidnight = 1_320; night.endMinutesFromMidnight = 300; night.priority = 100
         context.insert(night)
 

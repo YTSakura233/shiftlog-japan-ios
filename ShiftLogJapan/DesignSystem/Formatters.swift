@@ -7,12 +7,29 @@ enum CurrencyFormatter {
         locale: Locale = .current
     ) -> String {
         let currencyCode = CurrencyCatalog.validated(code)
+        if currencyCode == "JPY" { return yen(amount, locale: locale) }
         let formatter = NumberFormatter()
         formatter.locale = locale
         formatter.numberStyle = .currency
         formatter.currencyCode = currencyCode
         return formatter.string(from: NSDecimalNumber(decimal: amount))
             ?? "\(currencyCode) \(NSDecimalNumber(decimal: amount).stringValue)"
+    }
+
+    /// Yen as people in Japan write it, whatever the interface language: "1,200円" in Japanese and
+    /// "¥1,200" elsewhere. The system currency style would show "JP¥1,200" in Chinese, and a
+    /// full-width "￥" in Japanese.
+    static func yen(_ amount: Decimal, locale: Locale) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        formatter.maximumFractionDigits = 0
+        formatter.roundingMode = .halfUp
+        let magnitude = formatter.string(from: NSDecimalNumber(decimal: amount < 0 ? -amount : amount))
+            ?? NSDecimalNumber(decimal: amount).stringValue
+        let sign = amount < 0 ? "-" : ""
+        return CurrencyCatalog.prefersYenSuffix(locale) ? "\(sign)\(magnitude)円" : "\(sign)¥\(magnitude)"
     }
 
     static func fractionDigits(code: String, locale: Locale = .current) -> Int {
@@ -42,11 +59,16 @@ enum CurrencyCatalog {
         return supportedCodes.contains(normalized) ? normalized : AppConfiguration.defaultCurrencyCode
     }
 
+    static func prefersYenSuffix(_ locale: Locale) -> Bool {
+        locale.language.languageCode?.identifier == "ja"
+    }
+
     static func localizedName(for code: String, locale: Locale) -> String {
         locale.localizedString(forCurrencyCode: validated(code)) ?? validated(code)
     }
 
     static func symbol(for code: String, locale: Locale) -> String {
+        if validated(code) == "JPY" { return prefersYenSuffix(locale) ? "円" : "¥" }
         let formatter = NumberFormatter()
         formatter.locale = locale
         formatter.numberStyle = .currency

@@ -41,7 +41,10 @@ enum AppModelContainer {
                     settings.warningMinutes = 3 * 60
                 }
                 context.insert(settings)
-                if !isOnboardingUITest {
+                if !isOnboardingUITest && environment["UITEST_DEMO_DATA"] == "1" {
+                    // Website and App Store screenshots: the same sample jobs as Settings › Load demo data.
+                    try DemoDataService.load(into: context)
+                } else if !isOnboardingUITest {
                     let job = Job(displayName: "UI Test Job", hourlyAmount: 1_200, colorHex: AppTheme.palette[0])
                     context.insert(job)
                     context.insert(WageRate(jobID: job.id, hourlyAmount: 1_200))

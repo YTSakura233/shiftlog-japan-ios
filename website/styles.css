@@ -185,6 +185,12 @@ img { max-width: 100%; height: auto; display: block; }
 .privacy-copy h2 { margin: 0; font-size: clamp(40px, 5vw, 60px); line-height: 1.12; letter-spacing: -.045em; }
 .privacy-copy > p:not(.section-kicker) { max-width: 530px; margin: 26px 0; color: rgba(255,255,255,.7); font-size: 16px; line-height: 1.8; }
 .privacy-link { display: inline-flex; gap: 28px; align-items: center; padding-bottom: 5px; border-bottom: 1px solid rgba(255,255,255,.4); font-weight: 700; font-size: 14px; }
+.updates { padding-top: 0; background: var(--paper); }
+.update-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.update-card { padding: 30px; border: 1px solid rgba(23,32,56,.09); border-radius: var(--radius-md); background: rgba(255,255,255,.74); box-shadow: 0 12px 40px rgba(27,48,80,.05); }
+.update-icon { display: inline-grid; place-items: center; width: 46px; height: 46px; border-radius: 15px; background: var(--blue-pale); color: var(--blue); font-size: 19px; font-weight: 800; line-height: 1; }
+.update-card h3 { margin: 18px 0 10px; font-size: 21px; line-height: 1.35; letter-spacing: -.02em; }
+.update-card p { margin: 0; color: var(--ink-soft); font-size: 14.5px; line-height: 1.75; }
 .privacy-list { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-content: center; }
 .privacy-list > div { display: flex; align-items: center; gap: 13px; min-height: 115px; padding: 20px; border: 1px solid rgba(255,255,255,.11); border-radius: 24px; background: rgba(255,255,255,.07); backdrop-filter: blur(12px); }
 .privacy-symbol { display: grid; place-items: center; flex: 0 0 38px; width: 38px; height: 38px; border-radius: 12px; background: rgba(143,216,213,.14); color: #8fd8d5; font-size: 20px; font-weight: 800; }
@@ -199,7 +205,7 @@ img { max-width: 100%; height: auto; display: block; }
 .screenshot-card:hover { transform: translateY(-7px); }
 .screenshot-card span { display: block; padding: 6px 5px 14px; color: var(--ink-soft); font-size: 12px; font-weight: 800; }
 .screenshot-card img { width: 100%; height: auto; aspect-ratio: 1206 / 2622; border-radius: 24px 24px 0 0; }
-.screenshot-card:nth-child(2), .screenshot-card:nth-child(4) { margin-top: 40px; }
+.screenshot-card:nth-child(even) { margin-top: 40px; }
 .drag-hint { margin: 0; color: var(--ink-soft); font-size: 12px; text-align: center; }
 .image-dialog { width: min(430px, calc(100% - 30px)); max-height: 90vh; padding: 0; border: 0; border-radius: 30px; overflow: hidden; background: #111b2d; box-shadow: 0 30px 90px rgba(0,0,0,.4); }
 .image-dialog::backdrop { background: rgba(10,18,32,.72); backdrop-filter: blur(10px); }
@@ -270,6 +276,7 @@ img { max-width: 100%; height: auto; display: block; }
   .manifesto-grid { grid-template-columns: 1fr; gap: 18px; }
   .section-heading { grid-template-columns: 1fr; gap: 20px; }
   .feature-grid { grid-template-columns: 1fr; }
+  .update-grid { grid-template-columns: 1fr 1fr; }
   .privacy-panel { grid-template-columns: 1fr; padding: 54px; }
   .language-panel { grid-template-columns: 1fr; gap: 25px; }
   .download-panel { grid-template-columns: 120px 1fr; }
@@ -304,6 +311,8 @@ img { max-width: 100%; height: auto; display: block; }
   .feature-card { min-height: 480px; padding: 28px; }
   .feature-money { min-height: 590px; }
   .feature-card h3 { font-size: 25px; }
+  .update-grid { grid-template-columns: 1fr; }
+  .update-card { padding: 26px; }
   .money-art, .risk-art { left: 24px; right: 24px; bottom: 24px; }
   .calendar-art { width: 88%; }
   .privacy { padding-top: 15px; }

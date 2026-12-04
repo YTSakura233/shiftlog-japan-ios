@@ -133,8 +133,10 @@ img { max-width: 100%; height: auto; display: block; }
 .section-heading h2 { max-width: 760px; margin: 0; font-size: clamp(36px, 4.5vw, 56px); line-height: 1.15; letter-spacing: -.045em; }
 .section-heading > p { margin: 0 0 6px; color: var(--ink-soft); font-size: 16px; line-height: 1.75; }
 .feature-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
-.feature-card { position: relative; min-height: 500px; padding: 35px; border: 1px solid rgba(23,32,56,.09); border-radius: var(--radius-lg); overflow: hidden; background: rgba(255,255,255,.74); box-shadow: 0 12px 40px rgba(27,48,80,.05); }
-.feature-copy { position: relative; z-index: 2; max-width: 450px; }
+.feature-card { position: relative; display: flex; flex-direction: column; min-height: 500px; padding: 35px; border: 1px solid rgba(23,32,56,.09); border-radius: var(--radius-lg); overflow: hidden; background: rgba(255,255,255,.74); box-shadow: 0 12px 40px rgba(27,48,80,.05); }
+.feature-copy { position: relative; z-index: 2; max-width: 450px; margin-bottom: 30px; }
+/* Decorative art that bleeds off the card stays absolute: reserve its height so longer copy grows the card instead of running under it. */
+.feature-calendar, .feature-docs { padding-bottom: 245px; }
 .feature-number { display: inline-grid; place-items: center; width: 38px; height: 28px; border-radius: 999px; background: var(--blue-pale); color: var(--blue); font-size: 11px; font-weight: 800; }
 .feature-card h3 { margin: 19px 0 12px; font-size: 28px; letter-spacing: -.025em; }
 .feature-card p { margin: 0; color: var(--ink-soft); font-size: 15px; line-height: 1.75; }
@@ -147,7 +149,7 @@ img { max-width: 100%; height: auto; display: block; }
 .cal-grid i.job-coral { background: #edb19e; box-shadow: inset 0 -5px 0 #cf7957; }
 .cal-grid i.today { background: var(--ink); }
 .feature-money { background: #eef2f5; }
-.money-art { position: absolute; left: 35px; right: 35px; bottom: 32px; padding: 25px; border-radius: 26px; background: rgba(255,255,255,.83); }
+.money-art { position: relative; margin-top: auto; padding: 25px; border-radius: 26px; background: rgba(255,255,255,.83); }
 .money-art small { color: var(--ink-soft); }
 .money-art > strong { display: block; margin-top: 8px; font-size: 34px; letter-spacing: -.04em; }
 .currency-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 13px; }
@@ -161,7 +163,7 @@ img { max-width: 100%; height: auto; display: block; }
 .money-legend b { width: 7px; height: 7px; background: var(--blue); border-radius: 50%; }
 .money-legend span:last-child b { background: var(--coral); }
 .feature-risk { background: #e6eee9; }
-.risk-art { position: absolute; left: 35px; right: 35px; bottom: 35px; padding: 26px; background: rgba(255,255,255,.78); border-radius: 26px; }
+.risk-art { position: relative; margin-top: auto; padding: 26px; background: rgba(255,255,255,.78); border-radius: 26px; }
 .risk-head { display: flex; align-items: baseline; justify-content: space-between; color: var(--ink-soft); font-size: 12px; }
 .risk-head strong { color: var(--ink); font-size: 30px; }
 .progress { height: 13px; margin: 18px 0 8px; background: #d9dedb; border-radius: 99px; overflow: hidden; }
@@ -309,11 +311,10 @@ img { max-width: 100%; height: auto; display: block; }
   .manifesto h2, .section-heading h2 { font-size: 37px; }
   .manifesto p:last-child { margin-top: 24px; font-size: 16px; }
   .feature-card { min-height: 480px; padding: 28px; }
-  .feature-money { min-height: 590px; }
   .feature-card h3 { font-size: 25px; }
   .update-grid { grid-template-columns: 1fr; }
   .update-card { padding: 26px; }
-  .money-art, .risk-art { left: 24px; right: 24px; bottom: 24px; }
+  .feature-calendar, .feature-docs { padding-bottom: 225px; }
   .calendar-art { width: 88%; }
   .privacy { padding-top: 15px; }
   .privacy-panel { gap: 42px; padding: 38px 24px; border-radius: 34px; }

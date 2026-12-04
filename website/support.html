@@ -1,35 +1,89 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-title-zh="支持与帮助 · 勤记" data-title-ja="サポート · 勤记" data-title-en="Support · 勤记" data-description-zh="勤记支持与帮助" data-description-ja="勤记のサポートとよくある質問" data-description-en="勤记 support and FAQ">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f4f3ee"><meta name="description" content="勤记支持与帮助">
   <title>支持与帮助 · 勤记</title>
   <link rel="icon" href="assets/app-icon.png"><link rel="stylesheet" href="styles.css">
+  <script src="legal.js" defer></script>
 </head>
 <body class="legal-page">
   <header class="site-header scrolled">
-    <div class="nav-wrap"><a class="brand" href="index.html"><img src="assets/app-icon.png" alt="" width="44" height="44"><span><strong>勤记</strong><small>Work &amp; Shift Log</small></span></a><a class="text-link" href="index.html">返回官网 <span aria-hidden="true">↗</span></a></div>
+    <div class="nav-wrap"><a class="brand" href="index.html"><img src="assets/app-icon.png" alt="" width="44" height="44"><span><strong>勤记</strong><small>Work &amp; Shift Log</small></span></a>
+      <div class="legal-actions">
+        <div class="language-switcher" aria-label="Language">
+          <button type="button" data-lang="zh" aria-pressed="true">中</button>
+          <button type="button" data-lang="ja" aria-pressed="false">日</button>
+          <button type="button" data-lang="en" aria-pressed="false">EN</button>
+        </div>
+        <a class="text-link" href="index.html"><span data-lang-block="zh">返回官网</span><span data-lang-block="ja" hidden>公式サイトへ</span><span data-lang-block="en" hidden>Back to site</span> <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
   </header>
   <main>
-    <section class="legal-hero"><div class="shell"><p class="section-kicker">Support</p><h1>支持与帮助</h1><p>遇到问题、发现计算异常或希望提出建议，可以在这里找到下一步。</p></div></section>
-    <article class="legal-content">
-      <section><h2>常见问题</h2></section>
-      <section><h2>App 会自动判断我能工作多少小时吗？</h2><p>不会。App 只按照你自己确认并设置的上限进行合计与提醒，不能判断你的许可是否合法或适用哪项规则。请以在留资格、资格外活动许可、学校规定及官方说明为准。</p></section>
-      <section><h2>工资估算为什么和工资单不同？</h2><p>估算使用你在工作资料中设置的时薪、加薪、取整、休息和交通费规则。雇主实际计算可能还包含税费、保险、节假日规则或其他项目。你可以记录工资单应发、扣除和实际到账金额进行核对。</p></section>
-      <section><h2>如何修改工资币种？</h2><p>前往“我的 → 语言与币种 → 币种”，搜索并选择需要的币种。工资、收入、日历详情和 PDF 月报会使用新币种显示。切换币种只会调整符号和金额格式，不会按照汇率换算已有数值。</p></section>
-      <section><h2>通知或日历权限被拒绝后还能使用吗？</h2><p>可以。权限被拒绝不会影响班次、工时和工资管理等核心功能。你可以之后在 iPhone 的系统设置中重新授权。</p></section>
-      <section><h2>如何备份数据？</h2><p>在 App 的“我的 → 数据 → 导出本地 JSON 备份”中导出备份。你也可以导出 UTF-8 CSV 班次记录。备份文件可能包含敏感信息，请谨慎选择保存位置和分享对象。</p></section>
-      <section><h2>换手机或重装后，怎样恢复数据？</h2><p>第一次打开勤记时，在第一页点“已有备份？从备份恢复”，选择之前导出的 JSON 文件即可恢复全部工作、班次和工资记录，并跳过初始设置。已经在使用时，也可以在“我的 → 数据 → 从 JSON 恢复”中操作。恢复会替换当前数据；如果当前已有记录，App 会先自动保存一份备份。</p></section>
-      <section><h2>怎样快速打卡？</h2><p>在日历首页点“上班打卡”，下班时再点一次，实际时间会记录到当天的班次里。上班期间，进行中的班次会显示在锁屏和灵动岛上。你也可以在控制中心添加勤记的打卡按钮，或在“快捷指令”中使用打卡操作。</p></section>
-      <section><h2>小组件显示“尚未同步”怎么办？</h2><p>打开一次勤记，小组件就会读取最新的班次和本周工时。如果一直显示“暂时无法同步”，说明当前安装的版本没有开启小组件数据共享（例如部分测试版），这时 App 本身的功能不受影响。</p></section>
-      <section><h2>年收入门槛的数字可靠吗？</h2><p>门槛资料随 App 一起打包，每一项都注明出处和核对日期，App 不会联网更新。是否需要缴税、能否继续作为被扶养人，还取决于年龄、身份、雇主规模和合同等条件，请以税务署、市区町村、雇主和保险机构的说明为准。</p></section>
-      <section><h2>排班表截图会被上传吗？</h2><p>不会。导入排班表时，图片中的文字在你的设备上识别，图片不会上传，也不会保存在 App 里。识别结果可能有误，请逐条核对日期和时间后再保存；与已有班次重叠的不会被保存。</p></section>
-      <section><h2>Android 版本什么时候发布？</h2><p>Android 版本已经列入正式开发计划，目前正在开发。确定发布时间后会在官网更新；现阶段不会给出尚未确认的日期。</p></section>
-      <div class="support-box"><h2>反馈问题</h2><p>请在 GitHub 项目中提交问题，并尽量说明设备型号、系统版本、App 语言、复现步骤和预期结果。请勿上传包含姓名、地址、证件号码、工资单或雇主隐私的信息。</p><a href="https://github.com/YTSakura233/shiftlog-japan-ios/issues" target="_blank" rel="noopener">前往 GitHub Issues ↗</a></div>
-      <section><h2>安全说明</h2><p>如果你发现可能导致隐私或数据泄露的安全问题，请不要创建公开 Issue，也不要上传真实个人数据。请通过 GitHub 的私有漏洞报告渠道提交已去除个人信息的复现步骤。</p><p><a href="https://github.com/YTSakura233/shiftlog-japan-ios/security/advisories/new" target="_blank" rel="noopener">私下报告安全问题 ↗</a></p></section>
-      <p class="legal-date">最后更新：2026 年 12 月 4 日</p>
-    </article>
+    <div data-lang-block="zh">
+      <section class="legal-hero"><div class="shell"><p class="section-kicker">Support</p><h1>支持与帮助</h1><p>遇到问题、发现计算异常或希望提出建议，可以在这里找到下一步。</p></div></section>
+      <article class="legal-content">
+        <section><h2>常见问题</h2></section>
+        <section><h2>App 会自动判断我能工作多少小时吗？</h2><p>不会。App 只按照你自己确认并设置的上限进行合计与提醒，不能判断你的许可是否合法或适用哪项规则。请以在留资格、资格外活动许可、学校规定及官方说明为准。</p></section>
+        <section><h2>工资估算为什么和工资单不同？</h2><p>估算使用你在工作资料中设置的时薪、加薪、取整、休息和交通费规则。雇主实际计算可能还包含税费、保险、节假日规则或其他项目。你可以记录工资单应发、扣除和实际到账金额进行核对。</p></section>
+        <section><h2>如何修改工资币种？</h2><p>前往“我的 → 语言与币种 → 币种”，搜索并选择需要的币种。工资、收入、日历详情和 PDF 月报会使用新币种显示。切换币种只会调整符号和金额格式，不会按照汇率换算已有数值。</p></section>
+        <section><h2>通知或日历权限被拒绝后还能使用吗？</h2><p>可以。权限被拒绝不会影响班次、工时和工资管理等核心功能。你可以之后在 iPhone 的系统设置中重新授权。</p></section>
+        <section><h2>如何备份数据？</h2><p>在 App 的“我的 → 数据 → 导出本地 JSON 备份”中导出备份。你也可以导出 UTF-8 CSV 班次记录。备份文件可能包含敏感信息，请谨慎选择保存位置和分享对象。</p></section>
+        <section><h2>换手机或重装后，怎样恢复数据？</h2><p>第一次打开勤记时，在第一页点“已有备份？从备份恢复”，选择之前导出的 JSON 文件即可恢复全部工作、班次和工资记录，并跳过初始设置。已经在使用时，也可以在“我的 → 数据 → 从 JSON 恢复”中操作。恢复会替换当前数据；如果当前已有记录，App 会先自动保存一份备份。</p></section>
+        <section><h2>怎样快速打卡？</h2><p>在日历首页点“上班打卡”，下班时再点一次，实际时间会记录到当天的班次里。上班期间，进行中的班次会显示在锁屏和灵动岛上。你也可以在控制中心添加勤记的打卡按钮，或在“快捷指令”中使用打卡操作。</p></section>
+        <section><h2>小组件显示“尚未同步”怎么办？</h2><p>打开一次勤记，小组件就会读取最新的班次和本周工时。如果一直显示“暂时无法同步”，说明当前安装的版本没有开启小组件数据共享（例如部分测试版），这时 App 本身的功能不受影响。</p></section>
+        <section><h2>年收入门槛的数字可靠吗？</h2><p>门槛资料随 App 一起打包，每一项都注明出处和核对日期，App 不会联网更新。是否需要缴税、能否继续作为被扶养人，还取决于年龄、身份、雇主规模和合同等条件，请以税务署、市区町村、雇主和保险机构的说明为准。</p></section>
+        <section><h2>排班表截图会被上传吗？</h2><p>不会。导入排班表时，图片中的文字在你的设备上识别，图片不会上传，也不会保存在 App 里。识别结果可能有误，请逐条核对日期和时间后再保存；与已有班次重叠的不会被保存。</p></section>
+        <section><h2>Android 版本什么时候发布？</h2><p>Android 版本已经列入正式开发计划，目前正在开发。确定发布时间后会在官网更新；现阶段不会给出尚未确认的日期。</p></section>
+        <div class="support-box"><h2>反馈问题</h2><p>请在 GitHub 项目中提交问题，并尽量说明设备型号、系统版本、App 语言、复现步骤和预期结果。请勿上传包含姓名、地址、证件号码、工资单或雇主隐私的信息。</p><a href="https://github.com/YTSakura233/shiftlog-japan-ios/issues" target="_blank" rel="noopener">前往 GitHub Issues ↗</a></div>
+        <section><h2>安全说明</h2><p>如果你发现可能导致隐私或数据泄露的安全问题，请不要创建公开 Issue，也不要上传真实个人数据。请通过 GitHub 的私有漏洞报告渠道提交已去除个人信息的复现步骤。</p><p><a href="https://github.com/YTSakura233/shiftlog-japan-ios/security/advisories/new" target="_blank" rel="noopener">私下报告安全问题 ↗</a></p></section>
+        <p class="legal-date">最后更新：2026 年 12 月 4 日</p>
+      </article>
+    </div>
+
+    <div data-lang-block="ja" lang="ja" hidden>
+      <section class="legal-hero"><div class="shell"><p class="section-kicker">Support</p><h1>サポート</h1><p>困ったとき、計算がおかしいと感じたとき、改善のアイデアがあるときは、ここから次の一歩を確認できます。</p></div></section>
+      <article class="legal-content">
+        <section><h2>よくある質問</h2></section>
+        <section><h2>働ける時間をアプリが自動で判断してくれますか？</h2><p>いいえ。アプリは、あなた自身が確認して設定した上限をもとに合計と通知を行うだけです。許可が有効かどうかや、どの規則が適用されるかは判断できません。在留資格、資格外活動許可、学校の規定、公的機関の案内を必ず確認してください。</p></section>
+        <section><h2>給与の見込みが給与明細と違うのはなぜですか？</h2><p>見込みは、仕事ごとに設定した時給、昇給、端数処理、休憩、交通費のルールで計算しています。勤務先の実際の計算には、税金、社会保険料、祝日の扱いなど、ほかの項目が含まれることがあります。給与明細の総支給額、控除額、実際の入金額を記録して照らし合わせることができます。</p></section>
+        <section><h2>給与の通貨を変えるには？</h2><p>「マイページ → 言語と通貨 → 通貨」で、必要な通貨を検索して選びます。給与、収入、カレンダーの詳細、PDF月報が新しい通貨で表示されます。変わるのは記号と金額の表記だけで、既存の金額を為替レートで換算することはありません。</p></section>
+        <section><h2>通知やカレンダーへのアクセスを許可しなくても使えますか？</h2><p>使えます。許可しなくても、シフト、労働時間、給与の管理といった主な機能には影響しません。あとから iPhone の「設定」で許可することもできます。</p></section>
+        <section><h2>データをバックアップするには？</h2><p>アプリの「マイページ → データ → JSONバックアップを書き出す」で書き出せます。シフトの記録を UTF-8 の CSV で書き出すこともできます。バックアップには個人的な情報が含まれることがあるため、保存場所や共有相手に注意してください。</p></section>
+        <section><h2>機種変更や再インストールのあと、データを戻すには？</h2><p>勤记を初めて開いたとき、最初の画面で「バックアップから復元」をタップし、以前書き出した JSON ファイルを選ぶと、仕事、シフト、給与の記録がすべて戻り、初期設定も省略されます。すでに使っている場合は「マイページ → データ → JSONから復元」からも操作できます。復元すると現在のデータは置き換えられます。記録がある場合は、アプリが先に自動でバックアップを保存します。</p></section>
+        <section><h2>すばやく打刻するには？</h2><p>カレンダーのホーム画面で「出勤」をタップし、仕事が終わったら「退勤」をタップすると、実際の時刻がその日のシフトに記録されます。勤務中は、進行中のシフトがロック画面とダイナミックアイランドに表示されます。コントロールセンターに勤记の打刻ボタンを追加したり、ショートカット App の打刻アクションを使ったりすることもできます。</p></section>
+        <section><h2>ウィジェットに「未同期」と表示されるときは？</h2><p>勤记を一度開くと、ウィジェットが最新のシフトと今週の労働時間を読み込みます。「同期できません」と表示され続ける場合は、インストールしている版でウィジェットとのデータ共有がオフになっています（一部のテスト版など）。その場合も、アプリ本体の機能には影響しません。</p></section>
+        <section><h2>年収の壁の数字は信頼できますか？</h2><p>基準の資料はアプリに同梱されていて、項目ごとに出典と確認日を記載しています。アプリがインターネット経由で更新することはありません。税金がかかるかどうか、扶養に入り続けられるかどうかは、年齢、立場、勤務先の規模、契約などによっても変わります。税務署、市区町村、勤務先、保険者の案内を確認してください。</p></section>
+        <section><h2>シフト表のスクリーンショットはアップロードされますか？</h2><p>いいえ。シフト表を取り込むとき、画像の文字はお使いの端末上で読み取られます。画像がアップロードされることも、アプリに保存されることもありません。読み取り結果には誤りがある場合があるため、日付と時刻を1件ずつ確認してから保存してください。既存のシフトと重なるものは保存されません。</p></section>
+        <section><h2>Android 版はいつ公開されますか？</h2><p>Android 版は正式な開発計画に入っており、現在開発中です。公開日が決まりしだい、公式サイトでお知らせします。確定していない日付はお伝えしていません。</p></section>
+        <div class="support-box"><h2>問題を報告する</h2><p>GitHub のプロジェクトで Issue を作成してください。できれば、端末の機種、iOS のバージョン、アプリの言語、再現手順、期待していた結果を書き添えてください。氏名、住所、証明書の番号、給与明細、勤務先の非公開情報を含むものはアップロードしないでください。</p><a href="https://github.com/YTSakura233/shiftlog-japan-ios/issues" target="_blank" rel="noopener">GitHub Issues を開く ↗</a></div>
+        <section><h2>セキュリティについて</h2><p>プライバシーの侵害やデータの漏えいにつながるおそれのある問題を見つけた場合は、公開の Issue を作成せず、実際の個人データもアップロードしないでください。個人情報を取り除いた再現手順を、GitHub の非公開の脆弱性報告から送ってください。</p><p><a href="https://github.com/YTSakura233/shiftlog-japan-ios/security/advisories/new" target="_blank" rel="noopener">セキュリティの問題を非公開で報告する ↗</a></p></section>
+        <p class="legal-date">最終更新：2026年12月4日</p>
+      </article>
+    </div>
+
+    <div data-lang-block="en" lang="en" hidden>
+      <section class="legal-hero"><div class="shell"><p class="section-kicker">Support</p><h1>Support</h1><p>Running into a problem, seeing a calculation that looks off, or have an idea? Here's where to go next.</p></div></section>
+      <article class="legal-content">
+        <section><h2>Frequently asked questions</h2></section>
+        <section><h2>Does the app decide how many hours I'm allowed to work?</h2><p>No. It only adds up your hours and alerts you against limits you have confirmed and set yourself. It can't tell whether your permit is valid or which rules apply to you. Always go by your status of residence, your permission to work outside that status, your school's rules, and official guidance.</p></section>
+        <section><h2>Why is the pay estimate different from my payslip?</h2><p>Estimates use the hourly rate, raises, rounding, breaks, and transit rules you set for each job. Your employer's actual calculation may also include taxes, insurance, holiday rules, or other items. You can record the gross pay, deductions, and amount actually paid from each payslip to compare them.</p></section>
+        <section><h2>How do I change the pay currency?</h2><p>Go to Me → Language and currency → Currency, then search for and choose the currency you need. Pay, earnings, calendar details, and monthly PDF reports switch to the new currency. Only the symbol and number format change; existing amounts are not converted at an exchange rate.</p></section>
+        <section><h2>Can I still use the app if I deny notification or calendar access?</h2><p>Yes. Core features such as shifts, hours, and pay work without these permissions. You can grant them later in the iPhone Settings app.</p></section>
+        <section><h2>How do I back up my data?</h2><p>In the app, go to Me → Data → Export local JSON backup. You can also export your shifts as a UTF-8 CSV file. Backups may contain sensitive information, so be careful where you save them and who you share them with.</p></section>
+        <section><h2>How do I restore my data after switching phones or reinstalling?</h2><p>The first time you open 勤记, tap "Restore from a backup" on the first screen and choose a JSON file you exported earlier. All your jobs, shifts, and pay records come back, and initial setup is skipped. If you're already using the app, go to Me → Data → Restore from JSON. Restoring replaces your current data; if you already have records, the app saves a backup of them first.</p></section>
+        <section><h2>What's the quickest way to clock in?</h2><p>Tap Clock In on the calendar home screen, then Clock Out when you finish, and the actual times are recorded on that day's shift. While you're working, the shift in progress appears on the Lock Screen and in the Dynamic Island. You can also add the 勤记 clock-in control to Control Center, or use the clock-in actions in the Shortcuts app.</p></section>
+        <section><h2>The widget says "Not synced." What should I do?</h2><p>Open 勤记 once, and the widget picks up your latest shifts and this week's hours. If it keeps saying "Can't sync yet," the version you have installed doesn't share data with widgets (some test builds, for example). The app itself still works normally.</p></section>
+        <section><h2>Are the annual income threshold figures reliable?</h2><p>The threshold data ships with the app, and each item lists its source and the date it was checked. The app never updates it over the internet. Whether you owe tax or can stay a dependent also depends on your age, status, employer size, contract, and other factors. Follow the guidance from the tax office, your city or ward office, your employer, and your insurer.</p></section>
+        <section><h2>Are schedule screenshots uploaded?</h2><p>No. When you import a schedule, the text in the image is recognized on your device. The image is never uploaded and isn't kept in the app. Recognition can make mistakes, so check each date and time before saving. Shifts that overlap ones you already have are not saved.</p></section>
+        <section><h2>When will the Android version be released?</h2><p>The Android version is on the official development plan and is being built now. We'll post the release date on this site once it's set, and we won't give a date before it's confirmed.</p></section>
+        <div class="support-box"><h2>Report a problem</h2><p>Please open an issue on the GitHub project. If you can, include your device model, iOS version, app language, steps to reproduce, and what you expected to happen. Don't upload anything that contains names, addresses, ID numbers, payslips, or private employer information.</p><a href="https://github.com/YTSakura233/shiftlog-japan-ios/issues" target="_blank" rel="noopener">Go to GitHub Issues ↗</a></div>
+        <section><h2>Security</h2><p>If you find an issue that could expose private information or leak data, please don't open a public issue or upload real personal data. Send steps to reproduce, with personal information removed, through GitHub's private vulnerability reporting.</p><p><a href="https://github.com/YTSakura233/shiftlog-japan-ios/security/advisories/new" target="_blank" rel="noopener">Report a security issue privately ↗</a></p></section>
+        <p class="legal-date">Last updated: December 4, 2026</p>
+      </article>
+    </div>
   </main>
-  <footer class="site-footer"><div class="shell footer-bottom"><span>© 2026 勤记</span><a href="privacy.html">隐私说明</a></div></footer>
+  <footer class="site-footer"><div class="shell footer-bottom"><span>© 2026 勤记</span><a href="privacy.html"><span data-lang-block="zh">隐私说明</span><span data-lang-block="ja" hidden>プライバシー</span><span data-lang-block="en" hidden>Privacy</span></a></div></footer>
 </body>
 </html>

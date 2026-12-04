@@ -258,6 +258,12 @@ img { max-width: 100%; height: auto; display: block; }
 .legal-content p, .legal-content li { color: var(--ink-soft); line-height: 1.85; }
 .legal-content ul { padding-left: 22px; }
 .legal-date { margin-top: 50px; color: #808796; font-size: 12px; }
+/* Privacy and support pages carry all three languages; legal.js shows one. Beats display rules such as .support-box. */
+[data-lang-block][hidden] { display: none !important; }
+.legal-actions { display: flex; align-items: center; gap: 18px; }
+.legal-actions .language-switcher { margin-top: 0; }
+/* Phones: the logo already links home, so the switcher keeps the header to one line. */
+@media (max-width: 640px) { .legal-actions .text-link { display: none; } }
 .support-box { margin: 35px 0; padding: 28px; border: 1px solid var(--line); border-radius: 24px; background: var(--paper); }
 .support-box a { color: var(--blue); font-weight: 750; }
 

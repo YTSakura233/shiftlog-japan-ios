@@ -1,4 +1,6 @@
 import SwiftUI
+import UserNotifications
+import EventKit
 import SwiftData
 import UniformTypeIdentifiers
 
@@ -31,19 +33,31 @@ struct SettingsView: View {
     @State private var message: String?
     @State private var showingDeleteAll = false
     @State private var showingDonation = false
+    @State private var notificationPermission = PermissionState.unknown
+    @State private var calendarPermission = PermissionState.unknown
+    @Environment(\.scenePhase) private var scenePhase
 
     private var settings: UserSettings? { settingsList.first }
     private var displayedAppVersion: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-        guard let build, !build.isEmpty else { return version }
-        return "\(version) (\(build))"
+        // Shown as "Ver. 27.0.0 (1)"; the version itself stays numeric as App Store Connect requires.
+        guard let build, !build.isEmpty else { return "Ver. \(version)" }
+        return "Ver. \(version) (\(build))"
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("settings.rules") {
+                    // Drives the calendar rows, the weekly hours on the home screen and widget,
+                    // the earnings "week" range and the weekly limit check.
+                    Picker("settings.weekStart", selection: binding(\.weekStartDay, default: 2)) {
+                        ForEach(1...7, id: \.self) { day in
+                            Text(weekdayName(day)).tag(day)
+                        }
+                    }
+                    .accessibilityIdentifier("settings.weekStart")
                     Toggle("settings.limit.enabled", isOn: binding(\.workLimitEnabled, default: true))
                     if settings?.workLimitEnabled == true {
                         DurationField("settings.weekly.limit", minutes: weeklyLimitBinding, in: 60...4_800)
@@ -74,8 +88,25 @@ struct SettingsView: View {
                     Text("settings.currency.note").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("settings.permissions") {
-                    Button { Task { message = await NotificationService.shared.requestAuthorization() ? String(localized: "notification.enabled") : String(localized: "notification.denied") } } label: { Label("settings.notifications", systemImage: "bell") }
-                    Button { Task { message = await CalendarService.shared.requestAccess() ? String(localized: "calendar.enabled") : String(localized: "calendar.permission.denied") } } label: { Label("settings.calendar", systemImage: "calendar.badge.plus") }
+                    PermissionRow(
+                        title: "settings.notifications",
+                        systemImage: "bell",
+                        status: notificationPermission,
+                        identifier: "settings.permission.notifications"
+                    ) {
+                        _ = await NotificationService.shared.requestAuthorization()
+                        await refreshPermissions()
+                        if notificationPermission == .authorized { NotificationRescheduler.replaceAll(from: context) }
+                    }
+                    PermissionRow(
+                        title: "settings.calendar",
+                        systemImage: "calendar.badge.plus",
+                        status: calendarPermission,
+                        identifier: "settings.permission.calendar"
+                    ) {
+                        _ = await CalendarService.shared.requestAccess()
+                        await refreshPermissions()
+                    }
                     Button { syncCalendar() } label: { Label("settings.calendar.syncNow", systemImage: "arrow.triangle.2.circlepath") }
                 }
                 Section("settings.records") {
@@ -124,8 +155,8 @@ struct SettingsView: View {
             .navigationTitle("tab.me")
             .fileExporter(isPresented: $exporting, document: exportDocument, contentType: exportType, defaultFilename: exportName) { result in if case .failure(let error) = result { message = error.localizedDescription } }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
-                do { let url = try result.get(); guard url.startAccessingSecurityScopedResource() else { throw CocoaError(.fileReadNoPermission) }; defer { url.stopAccessingSecurityScopedResource() }; try restore(BackupService.decode(Data(contentsOf: url))); NotificationRescheduler.replaceAll(from: context); message = String(localized: "backup.restored") }
-                catch { message = error.localizedDescription }
+                do { let url = try result.get(); guard url.startAccessingSecurityScopedResource() else { throw CocoaError(.fileReadNoPermission) }; defer { url.stopAccessingSecurityScopedResource() }; try BackupRestoreService.restore(BackupService.decode(Data(contentsOf: url)), into: context); NotificationRescheduler.replaceAll(from: context); message = String(localized: "backup.restored") }
+                catch { message = BackupRestoreService.message(for: error, locale: locale) }
             }
             .alert("common.notice", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("common.ok") { message = nil } } message: { Text(message ?? "") }
             .confirmationDialog("settings.delete.confirm", isPresented: $showingDeleteAll, titleVisibility: .visible) {
@@ -141,7 +172,17 @@ struct SettingsView: View {
                 }
             }
             .sheet(isPresented: $showingDonation) { DonationView() }
+            .task { await refreshPermissions() }
+            .onChange(of: scenePhase) { _, phase in
+                // Picks up changes made in the system Settings app.
+                if phase == .active { Task { await refreshPermissions() } }
+            }
         }
+    }
+
+    private func refreshPermissions() async {
+        notificationPermission = await PermissionState.notifications()
+        calendarPermission = PermissionState.calendar()
     }
 
     /// Changing the language also re-schedules pending notifications, whose text is fixed when
@@ -189,6 +230,14 @@ struct SettingsView: View {
         )
     }
 
+    /// Weekday name (1 = Sunday … 7 = Saturday) in the app language.
+    private func weekdayName(_ day: Int) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        let symbols = calendar.standaloneWeekdaySymbols
+        return symbols.indices.contains(day - 1) ? symbols[day - 1] : "\(day)"
+    }
+
     private func binding<T>(_ keyPath: ReferenceWritableKeyPath<UserSettings, T>, default defaultValue: T) -> Binding<T> {
         Binding(
             get: { settings?[keyPath: keyPath] ?? defaultValue },
@@ -224,69 +273,21 @@ struct SettingsView: View {
     /// Deletes every record, then the stored document files. Files are removed only after the
     /// database delete is saved, so a failed save can't leave records pointing at missing files.
     private func deleteAll() throws {
+        let fileNames = stageDeletionOfAllRecords()
+        do { try context.save() } catch { context.rollback(); throw error }
+        fileNames.forEach { try? DocumentFileStore.remove($0) }
+    }
+
+    /// Marks every record for deletion without saving, and returns the document files that
+    /// belong to them (removed only after a successful save).
+    private func stageDeletionOfAllRecords() -> [String] {
         let fileNames = documents.map(\.localFileName)
         documents.forEach(context.delete)
         credentialReminders.forEach(context.delete)
         vacationPeriods.forEach(context.delete)
         payments.forEach(context.delete); breaks.forEach(context.delete); shifts.forEach(context.delete); rules.forEach(context.delete); rates.forEach(context.delete); jobs.forEach(context.delete)
         settingsList.forEach(context.delete)
-        try context.save()
-        fileNames.forEach { try? DocumentFileStore.remove($0) }
-    }
-
-    private func restore(_ payload: BackupPayload) throws {
-        let currentData = try BackupService.encode(settings: settingsList, jobs: jobs, rates: rates, rules: rules, shifts: shifts, breaks: breaks, payments: payments, documents: documents, credentialReminders: credentialReminders, vacationPeriods: vacationPeriods)
-        try saveAutomaticBackup(currentData)
-        try deleteAll()
-        payload.settings.forEach { r in let m = UserSettings(); m.id = r.id; m.localeCode = r.localeCode; m.currencyCode = CurrencyCatalog.validated(r.currencyCode ?? AppConfiguration.defaultCurrencyCode); m.weekStartDay = r.weekStartDay; m.workLimitEnabled = r.workLimitEnabled; m.weeklyLimitMinutes = r.weeklyLimitMinutes; m.rollingSevenDayCheckEnabled = r.rollingSevenDayCheckEnabled; m.cautionMinutes = r.cautionMinutes; m.warningMinutes = r.warningMinutes; m.disclaimerAcceptedAt = r.disclaimerAcceptedAt; m.onboardingCompleted = r.onboardingCompleted; m.biometricLockEnabled = r.biometricLockEnabled ?? false; context.insert(m) }
-        payload.jobs.forEach { r in
-            let m = Job(displayName: r.displayName, colorHex: r.colorHex)
-            m.id = r.id; m.employerName = r.employerName; m.locationName = r.locationName; m.address = r.address; m.prefectureCode = r.prefectureCode
-            m.defaultStartHour = r.defaultStartHour; m.defaultStartMinute = r.defaultStartMinute; m.defaultEndHour = r.defaultEndHour; m.defaultEndMinute = r.defaultEndMinute; m.defaultBreakMinutes = r.defaultBreakMinutes
-            m.transportKindRaw = r.transportKindRaw; m.transportAmount = r.transportAmount; m.roundingIntervalMinutes = r.roundingIntervalMinutes; m.roundingDirectionRaw = r.roundingDirectionRaw; m.wageRoundingUnit = r.wageRoundingUnit
-            m.payClosingDay = r.payClosingDay; m.payDay = r.payDay; m.shiftReminderMinutes = r.shiftReminderMinutes; m.calendarSyncEnabled = r.calendarSyncEnabled
-            m.payPeriodKindRaw = r.payPeriodKindRaw ?? PayPeriodKind.monthly.rawValue; m.payWeekStartDay = r.payWeekStartDay ?? 2; m.payWeekday = r.payWeekday ?? 6; m.payPeriodAnchor = r.payPeriodAnchor ?? Date()
-            m.payReminderEnabled = r.payReminderEnabled ?? false; m.payReminderDaysBefore = r.payReminderDaysBefore ?? 1; m.shiftEndReminderEnabled = r.shiftEndReminderEnabled ?? true
-            m.notes = r.notes; m.isActive = r.isActive; m.createdAt = r.createdAt; m.updatedAt = r.updatedAt
-            context.insert(m)
-        }
-        payload.rates.forEach { r in let m = WageRate(jobID: r.jobID, hourlyAmount: r.hourlyAmount, effectiveFrom: r.effectiveFrom); m.id = r.id; m.effectiveTo = r.effectiveTo; context.insert(m) }
-        payload.premiumRules.forEach { r in let m = PremiumRule(jobID: r.jobID, name: r.name, percentage: r.percentage); m.id = r.id; m.kindRaw = r.kindRaw; m.startMinutesFromMidnight = r.startMinutesFromMidnight; m.endMinutesFromMidnight = r.endMinutesFromMidnight; m.weekdaysCSV = r.weekdaysCSV; m.specificDate = r.specificDate; m.fixedHourlyAmount = r.fixedHourlyAmount; m.fixedShiftAmount = r.fixedShiftAmount; m.stackable = r.stackable; m.priority = r.priority; m.effectiveFrom = r.effectiveFrom; m.effectiveTo = r.effectiveTo; m.enabled = r.enabled; context.insert(m) }
-        payload.shifts.forEach { r in let m = Shift(jobID: r.jobID, scheduledStart: r.scheduledStart, scheduledEnd: r.scheduledEnd); m.id = r.id; m.statusRaw = r.statusRaw; m.actualStart = r.actualStart; m.actualEnd = r.actualEnd; m.actualConfirmed = r.actualConfirmed; m.transportAmount = r.transportAmount; m.bonusAmount = r.bonusAmount; m.deductionAmount = r.deductionAmount; m.notes = r.notes; m.recurrenceSeriesID = r.recurrenceSeriesID; m.timeZoneIdentifier = r.timeZoneIdentifier; m.snapshotHourlyRate = r.snapshotHourlyRate; m.snapshotBaseWage = r.snapshotBaseWage; m.snapshotPremiumWage = r.snapshotPremiumWage; m.snapshotTotal = r.snapshotTotal; m.createdAt = r.createdAt; m.updatedAt = r.updatedAt; m.isDeleted = r.isDeleted; context.insert(m) }
-        payload.breaks.forEach { r in let m = ShiftBreak(shiftID: r.shiftID, isActual: r.isActual, start: r.start, end: r.end); m.id = r.id; context.insert(m) }
-        payload.payments.forEach { r in
-            let m = Payment(jobID: r.jobID, periodStart: r.periodStart, periodEnd: r.periodEnd)
-            m.id = r.id; m.estimatedLabor = r.estimatedLabor; m.grossAmount = r.grossAmount; m.deductions = r.deductions; m.transportAmount = r.transportAmount
-            m.incomeTax = r.incomeTax ?? 0; m.employmentInsurance = r.employmentInsurance ?? 0; m.healthInsurance = r.healthInsurance ?? 0; m.pension = r.pension ?? 0; m.residentTax = r.residentTax ?? 0; m.otherDeductions = r.otherDeductions ?? r.deductions
-            m.receivedAmount = r.receivedAmount; m.receivedDate = r.receivedDate; m.notes = r.notes; m.includedShiftIDsCSV = r.includedShiftIDsCSV ?? ""
-            context.insert(m)
-        }
-        for record in payload.documents ?? [] {
-            guard let data = record.fileData else { continue }
-            let stored = try DocumentFileStore.store(data, preferredExtension: URL(fileURLWithPath: record.originalFileName).pathExtension)
-            let document = EmploymentDocument(jobID: record.jobID, paymentID: record.paymentID, type: EmploymentDocumentType(rawValue: record.typeRaw) ?? .other, originalFileName: record.originalFileName, localFileName: stored.fileName, contentTypeIdentifier: record.contentTypeIdentifier, fileSize: stored.size)
-            document.id = record.id; document.recognizedText = record.recognizedText; document.createdAt = record.createdAt; document.updatedAt = record.updatedAt
-            context.insert(document)
-        }
-        for record in payload.credentialReminders ?? [] {
-            let reminder = CredentialReminder(type: CredentialReminderType(rawValue: record.typeRaw) ?? .residencePeriod, dueDate: record.dueDate, notes: record.notes)
-            reminder.id = record.id; reminder.reminderDaysCSV = record.reminderDaysCSV; reminder.enabled = record.enabled; reminder.createdAt = record.createdAt; reminder.updatedAt = record.updatedAt
-            context.insert(reminder)
-        }
-        for record in payload.vacationPeriods ?? [] {
-            let period = VacationPeriod(name: record.name, startDate: record.startDate, endDate: record.endDate, allowedMinutesPerSevenDays: record.allowedMinutesPerSevenDays)
-            period.id = record.id; period.createdAt = record.createdAt; period.updatedAt = record.updatedAt
-            context.insert(period)
-        }
-        try context.save()
-    }
-
-    private func saveAutomaticBackup(_ data: Data) throws {
-        let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        let folder = base.appendingPathComponent("AutomaticBackups", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appendingPathComponent("before-restore-\(Date().ISO8601Format()).json")
-        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        return fileNames
     }
 
     private func currencyDescription(_ code: String) -> String {
@@ -336,5 +337,78 @@ private struct CurrencySelectionView: View {
         }
         .navigationTitle("settings.currency")
         .searchable(text: $searchText, prompt: "settings.currency.search")
+    }
+}
+
+/// What the app knows about a system permission, as shown in Settings.
+enum PermissionState: Equatable {
+    case unknown, notDetermined, authorized, denied
+
+    static func notifications() async -> PermissionState {
+        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+        case .notDetermined: .notDetermined
+        case .authorized, .provisional, .ephemeral: .authorized
+        case .denied: .denied
+        @unknown default: .unknown
+        }
+    }
+
+    static func calendar() -> PermissionState {
+        switch EKEventStore.authorizationStatus(for: .event) {
+        case .notDetermined: .notDetermined
+        case .fullAccess, .authorized: .authorized
+        // Write-only access can't read back the events the app updates, so it counts as off.
+        case .denied, .restricted, .writeOnly: .denied
+        @unknown default: .unknown
+        }
+    }
+}
+
+/// A permission with its current state. Tapping asks for it the first time, and opens the app's
+/// page in the system Settings app once it has been answered (iOS won't ask twice).
+struct PermissionRow: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let status: PermissionState
+    let identifier: String
+    let request: () async -> Void
+
+    var body: some View {
+        Button {
+            switch status {
+            case .notDetermined, .unknown:
+                Task { await request() }
+            case .authorized, .denied:
+                SystemSettingsOpener.openAppSettings()
+            }
+        } label: {
+            LabeledContent {
+                HStack(spacing: 4) {
+                    Text(statusKey).foregroundStyle(statusColor)
+                    if status == .denied || status == .authorized {
+                        Image(systemName: "arrow.up.forward.app").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } label: {
+                Label(title, systemImage: systemImage)
+            }
+        }
+        .accessibilityIdentifier(identifier)
+    }
+
+    private var statusKey: LocalizedStringKey {
+        switch status {
+        case .authorized: "permission.on"
+        case .denied: "permission.off.openSettings"
+        case .notDetermined, .unknown: "permission.enable"
+        }
+    }
+
+    private var statusColor: Color {
+        switch status {
+        case .authorized: .green
+        case .denied: .orange
+        case .notDetermined, .unknown: .accentColor
+        }
     }
 }

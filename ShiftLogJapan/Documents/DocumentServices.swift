@@ -62,3 +62,45 @@ enum DeviceOCRService {
             .joined(separator: "\n")
     }
 }
+
+extension DeviceOCRService {
+    /// Recognises text in an image and returns it one visual row per line: pieces of text side by
+    /// side (a date cell and a time cell in a schedule table) are joined left to right, so a row
+    /// reads like "12/5 (金) 18:00-22:00" instead of the cells arriving in separate lines.
+    static func recognizeRows(in imageData: Data) throws -> [String] {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        request.recognitionLanguages = ["ja-JP", "zh-Hans", "zh-Hant", "en-US"]
+        try VNImageRequestHandler(data: imageData, options: [:]).perform([request])
+        let pieces = (request.results ?? []).compactMap { observation -> OCRPiece? in
+            guard let text = observation.topCandidates(1).first?.string else { return nil }
+            return OCRPiece(text: text, box: observation.boundingBox)
+        }
+        return OCRRowGrouper.rows(pieces)
+    }
+}
+
+struct OCRPiece: Equatable, Sendable {
+    let text: String
+    /// Vision's normalised box: origin at the bottom left, 0...1.
+    let box: CGRect
+}
+
+enum OCRRowGrouper {
+    /// Groups pieces whose vertical centres are within half a line height of each other.
+    static func rows(_ pieces: [OCRPiece]) -> [String] {
+        let sorted = pieces.sorted { $0.box.midY > $1.box.midY }
+        var rows: [[OCRPiece]] = []
+        for piece in sorted {
+            if let last = rows.last?.last,
+               abs(last.box.midY - piece.box.midY) < max(last.box.height, piece.box.height) * 0.5 {
+                rows[rows.count - 1].append(piece)
+            } else {
+                rows.append([piece])
+            }
+        }
+        return rows.map { row in row.sorted { $0.box.minX < $1.box.minX }.map(\.text).joined(separator: " ") }
+    }
+}
+

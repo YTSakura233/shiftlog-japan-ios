@@ -1,2 +1,6 @@
 "widget.displayName" = "勤记のシフト";
 "widget.description" = "次のシフトと今週の予定時間を確認できます。";
+"activity.onShift" = "勤務中";
+"activity.plannedEnd" = "%@ 終了予定";
+"control.clock.title" = "勤記 打刻";
+"control.clock.description" = "勤記を開いて、勤務前なら出勤、勤務中なら退勤を記録します。";

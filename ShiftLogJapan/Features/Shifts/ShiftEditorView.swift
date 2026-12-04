@@ -1,6 +1,44 @@
 import SwiftUI
 import SwiftData
 
+/// How a new shift repeats. Copies keep the same clock times and land every `weeks` weeks until
+/// (and including) the chosen end date.
+enum ShiftRepeatRule: String, CaseIterable, Identifiable {
+    case none, weekly, biweekly, everyFourWeeks
+    var id: String { rawValue }
+
+    var weeks: Int {
+        switch self {
+        case .none: 0
+        case .weekly: 1
+        case .biweekly: 2
+        case .everyFourWeeks: 4
+        }
+    }
+
+    var titleKey: LocalizedStringKey {
+        switch self {
+        case .none: "shift.repeat.none"
+        case .weekly: "shift.repeat.weekly"
+        case .biweekly: "shift.repeat.biweekly"
+        case .everyFourWeeks: "shift.repeat.every4"
+        }
+    }
+
+    /// Number of shifts from `start` up to the day of `until`, the first included, at most 53.
+    func occurrenceCount(start: Date, until: Date, calendar: Calendar = .current) -> Int {
+        guard weeks > 0 else { return 1 }
+        let lastDay = calendar.startOfDay(for: until)
+        var count = 1
+        while count < 53,
+              let next = calendar.date(byAdding: .weekOfYear, value: count * weeks, to: start),
+              calendar.startOfDay(for: next) <= lastDay {
+            count += 1
+        }
+        return count
+    }
+}
+
 private struct BreakDraft: Identifiable, Equatable {
     var id = UUID()
     var start: Date
@@ -18,12 +56,13 @@ struct ShiftEditorView: View {
     }
 
     private enum ConfirmationKind {
-        case overnight, saveSeries, deleteSeries
+        case saveSeries, deleteSeries
     }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \Job.createdAt) private var jobs: [Job]
     @Query private var allShifts: [Shift]
     @Query private var allBreaks: [ShiftBreak]
@@ -38,7 +77,6 @@ struct ShiftEditorView: View {
     @State private var status: ShiftStatus = .scheduled
     @State private var start: Date
     @State private var end: Date
-    @State private var crossDayEnabled: Bool
     @State private var scheduledBreakDrafts: [BreakDraft] = []
     @State private var actualConfirmed = false
     @State private var actualStart: Date
@@ -48,7 +86,8 @@ struct ShiftEditorView: View {
     @State private var bonusAmount: Decimal = 0
     @State private var deductionAmount: Decimal = 0
     @State private var notes = ""
-    @State private var repeatCount = 1
+    @State private var repeatRule = ShiftRepeatRule.none
+    @State private var repeatUntil: Date
     @State private var issues: [FormIssue] = []
     @State private var conflictShift: Shift?
     @State private var riskMessage: String?
@@ -58,7 +97,6 @@ struct ShiftEditorView: View {
     @State private var showingConfirmation = false
     @State private var showingDeleteAlert = false
     @State private var schedulePickerRevision = 0
-    @State private var syncingDates = false
     @State private var isHydrating = true
     @State private var didHydrate = false
     @State private var scrollRequest = 0
@@ -83,9 +121,9 @@ struct ShiftEditorView: View {
         let sourceEnd = shift?.scheduledEnd ?? defaultEnd
         _start = State(initialValue: sourceStart)
         _end = State(initialValue: sourceEnd)
+        _repeatUntil = State(initialValue: calendar.date(byAdding: .weekOfYear, value: 4, to: sourceStart) ?? sourceStart)
         _actualStart = State(initialValue: shift?.actualStart ?? sourceStart)
         _actualEnd = State(initialValue: shift?.actualEnd ?? sourceEnd)
-        _crossDayEnabled = State(initialValue: !calendar.isDate(sourceStart, inSameDayAs: sourceEnd))
         if let shift {
             _jobID = State(initialValue: shift.jobID)
             _status = State(initialValue: shift.status)
@@ -117,7 +155,6 @@ struct ShiftEditorView: View {
 
     private var editorObservedSchedule: some View {
         editorChrome
-            .onChange(of: crossDayEnabled) { _, enabled in handleCrossDayChange(enabled) }
             .onChange(of: jobID) { oldValue, newValue in
                 clearResolvedIssues()
                 guard oldValue != newValue, !isHydrating, shift == nil,
@@ -153,9 +190,6 @@ struct ShiftEditorView: View {
             .confirmationDialog(confirmationTitle, isPresented: $showingConfirmation, titleVisibility: .visible) {
                 confirmationActions
             }
-            .onChange(of: showingConfirmation) { wasShowing, isShowing in
-                if wasShowing, !isShowing, confirmationKind == .overnight { resetSchedulePickers() }
-            }
     }
 
     private var editorPresented: some View {
@@ -166,7 +200,6 @@ struct ShiftEditorView: View {
 
     private var confirmationTitle: LocalizedStringKey {
         switch confirmationKind {
-        case .overnight: "shift.overnight.suggestion"
         case .saveSeries: "shift.series.edit.title"
         case .deleteSeries: "shift.series.delete.title"
         case nil: "common.notice"
@@ -175,16 +208,6 @@ struct ShiftEditorView: View {
 
     @ViewBuilder private var confirmationActions: some View {
         switch confirmationKind {
-        case .overnight:
-            Button("shift.overnight.setNextDay") {
-                syncingDates = true
-                crossDayEnabled = true
-                end = ShiftDateLinker.promoteEndToNextDay(start: start, end: end)
-                syncingDates = false
-                resetSchedulePickers()
-                clearResolvedIssues()
-            }
-            Button("shift.overnight.keepSameDay", role: .cancel) { resetSchedulePickers() }
         case .saveSeries:
             Button("shift.series.this") { persist(scope: .thisOccurrence) }
             Button("shift.series.future") { persist(scope: .thisAndFuture) }
@@ -230,7 +253,6 @@ struct ShiftEditorView: View {
                 ContentUnavailableView("job.empty", systemImage: "briefcase", description: Text("job.empty.description"))
             }
             scheduleSection
-            previewSection
             actualSection
             Section("shift.section.money") {
                 MoneyField("shift.transport", amount: $transportAmount, currencyCode: currencyCode, maximum: 1_000_000, accessibilityID: "shift.money.transport")
@@ -253,6 +275,8 @@ struct ShiftEditorView: View {
                 }
             }
         }
+        // Hours and pay stay visible while the form scrolls, instead of sitting below the fold.
+        .safeAreaInset(edge: .bottom, spacing: 0) { estimateBar }
     }
 
     @ViewBuilder private func errorContent(proxy: ScrollViewProxy) -> some View {
@@ -279,16 +303,20 @@ struct ShiftEditorView: View {
             }
             .accessibilityIdentifier(FieldID.job)
             if let issue = issue(for: FieldID.job) { InlineFieldError(message: issue.message) }
-            Picker("shift.status", selection: $status) {
-                ForEach(ShiftStatus.allCases) { Text($0.localizedTitle(locale: locale)).tag($0) }
+            // A new shift is always planned; the status only matters once it exists.
+            if shift != nil {
+                Picker("shift.status", selection: $status) {
+                    ForEach(ShiftStatus.allCases) { Text($0.localizedTitle(locale: locale)).tag($0) }
+                }
+                .accessibilityIdentifier("shift.status")
             }
-            Toggle("shift.crossDay", isOn: $crossDayEnabled)
-                .accessibilityIdentifier("shift.crossDay")
             DateTimeField("shift.start", selection: linkedStart)
                 .id("shift.start.\(schedulePickerRevision)")
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("shift.start")
-            DateTimeField("shift.end", selection: linkedEnd)
+            // The end is always the first time after the start: 22:00 → 03:00 ends the next day,
+            // so there is no separate "overnight" switch to remember.
+            DateTimeField(endsNextDay(start, end) ? "shift.end.nextDay" : "shift.end", selection: linkedEnd, showsDate: false)
                 .id("shift.end.\(schedulePickerRevision)")
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("shift.end")
@@ -305,29 +333,71 @@ struct ShiftEditorView: View {
                 onAdd: { scheduledBreakDrafts = appendingBreak(to: scheduledBreakDrafts, rangeStart: start, rangeEnd: end) }
             )
             if shift == nil {
-                IntegerField(
-                    "shift.repeat",
-                    value: $repeatCount,
-                    in: 1...52,
-                    unit: AppLocalization.string("shift.repeat.unit", defaultValue: "times", locale: locale)
-                )
+                Picker("shift.repeat", selection: $repeatRule) {
+                    ForEach(ShiftRepeatRule.allCases) { rule in
+                        Text(rule.titleKey).tag(rule)
+                    }
+                }
                 .accessibilityIdentifier("shift.repeat")
-                if repeatCount == 1 {
+                if repeatRule != .none {
+                    DatePicker(
+                        "shift.repeat.until",
+                        selection: $repeatUntil,
+                        in: start...(Calendar.current.date(byAdding: .year, value: 1, to: start) ?? start),
+                        displayedComponents: .date
+                    )
+                    .accessibilityIdentifier("shift.repeat.until")
                     Text(repeatLabel)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("shift.repeat.summary")
                 }
             }
         }
         .id(FieldID.schedule)
     }
 
-    @ViewBuilder private var previewSection: some View {
+    @ViewBuilder private var estimateBar: some View {
         if let preview = livePreview {
-            Section("shift.preview") {
-                LabeledContent("earnings.hours", value: DurationFormatter.string(minutes: preview.effectiveMinutes))
-                LabeledContent("earnings.estimated", value: money(preview.total))
+            let hours = VStack(alignment: .leading, spacing: 2) {
+                Text("earnings.hours").font(.caption).foregroundStyle(.secondary)
+                Text(DurationFormatter.string(minutes: preview.effectiveMinutes)).font(.headline.monospacedDigit())
             }
+            let total = Text(money(preview.total)).font(.title3.bold().monospacedDigit())
+            // At accessibility text sizes the labels are dropped and both values share one line, so
+            // the bar doesn't cover most of the form. VoiceOver still hears both labels.
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    HStack(alignment: .firstTextBaseline) {
+                        Label(DurationFormatter.string(minutes: preview.effectiveMinutes), systemImage: "clock")
+                            .font(.headline.monospacedDigit())
+                            .accessibilityLabel(Text("earnings.hours"))
+                            .accessibilityValue(DurationFormatter.string(minutes: preview.effectiveMinutes))
+                        Spacer()
+                        total
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .accessibilityLabel(Text("shift.preview"))
+                            .accessibilityValue(money(preview.total))
+                    }
+                } else {
+                    HStack(alignment: .firstTextBaseline) {
+                        hours
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("shift.preview").font(.caption).foregroundStyle(.secondary)
+                            total
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .background(.bar)
+            .overlay(alignment: .top) { Divider() }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("shift.estimate")
         }
     }
 
@@ -339,7 +409,7 @@ struct ShiftEditorView: View {
                 DateTimeField("shift.actual.start", selection: linkedActualStart)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("shift.actual.start")
-                DateTimeField("shift.actual.end", selection: $actualEnd)
+                DateTimeField(endsNextDay(actualStart, actualEnd) ? "shift.actual.end.nextDay" : "shift.actual.end", selection: linkedActualEnd, showsDate: false)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("shift.actual.end")
                 if let issue = issue(for: FieldID.actual) { InlineFieldError(message: issue.message) }
@@ -357,8 +427,17 @@ struct ShiftEditorView: View {
 
     private var repeatLabel: String {
         repeatCount == 1
-            ? String(localized: "shift.repeat.none")
-            : String(format: String(localized: "shift.repeat.weeks"), repeatCount)
+            ? AppLocalization.string("shift.repeat.none", defaultValue: "Does not repeat", locale: locale)
+            : String(format: AppLocalization.string("shift.repeat.count", defaultValue: "%d shifts in total", locale: locale), repeatCount)
+    }
+
+    /// Shifts this save creates, the first included.
+    private var repeatCount: Int {
+        repeatRule.occurrenceCount(start: start, until: repeatUntil)
+    }
+
+    private func occurrenceStart(_ index: Int, from date: Date) -> Date? {
+        Calendar.current.date(byAdding: .weekOfYear, value: index * repeatRule.weeks, to: date)
     }
 
     private var liveConflictShift: Shift? {
@@ -383,11 +462,8 @@ struct ShiftEditorView: View {
                 let delta = newValue.timeIntervalSince(start)
                 start = newValue
                 shiftBreakDrafts(&scheduledBreakDrafts, by: delta)
-                if !crossDayEnabled {
-                    end = ShiftDateLinker.afterStartChange(start: newValue, end: end, crossDayEnabled: false).end
-                }
+                end = ShiftDateLinker.normalizedEnd(start: newValue, end: end)
                 clearResolvedIssues()
-                offerOvernightIfNeeded()
             }
         )
     }
@@ -399,21 +475,32 @@ struct ShiftEditorView: View {
                 let delta = newValue.timeIntervalSince(actualStart)
                 actualStart = newValue
                 shiftBreakDrafts(&actualBreakDrafts, by: delta)
+                actualEnd = ShiftDateLinker.normalizedEnd(start: newValue, end: actualEnd)
                 clearResolvedIssues()
             }
         )
+    }
+
+    private var linkedActualEnd: Binding<Date> {
+        Binding(
+            get: { actualEnd },
+            set: { newValue in
+                actualEnd = ShiftDateLinker.normalizedEnd(start: actualStart, end: newValue)
+                clearResolvedIssues()
+            }
+        )
+    }
+
+    private func endsNextDay(_ start: Date, _ end: Date) -> Bool {
+        !Calendar.current.isDate(start, inSameDayAs: end)
     }
 
     private var linkedEnd: Binding<Date> {
         Binding(
             get: { end },
             set: { newValue in
-                end = newValue
-                if !crossDayEnabled {
-                    start = ShiftDateLinker.afterEndChange(start: start, end: newValue, crossDayEnabled: false).start
-                }
+                end = ShiftDateLinker.normalizedEnd(start: start, end: newValue)
                 clearResolvedIssues()
-                offerOvernightIfNeeded()
             }
         )
     }
@@ -432,15 +519,23 @@ struct ShiftEditorView: View {
             roundingInterval: job.roundingIntervalMinutes,
             roundingDirection: job.roundingDirection,
             wageRoundingUnit: job.wageRoundingUnit,
-            currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale)
+            currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale),
+            overtime: WageBatch.overtimeContext(batchData, job: job, start: start, excluding: shift?.id)
+        )
+    }
+
+    private var batchData: WageBatch.Data {
+        WageBatch.Data(
+            jobs: jobs, shifts: allShifts, breaks: allBreaks, rates: rates, premiumRules: premiumRules,
+            weekStartDay: settings.first?.weekStartDay ?? 2,
+            currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale),
+            locale: locale
         )
     }
 
     private var existingIntervals: [ShiftInterval] {
-        allShifts.filter { !$0.isDeleted }.map { item in
-            let items = allBreaks.filter { $0.shiftID == item.id && !$0.isActual }.map { BreakInterval(start: $0.start, end: $0.end) }
-            return ShiftInterval(id: item.id, jobID: item.jobID, start: item.scheduledStart, end: item.scheduledEnd, breakMinutes: breakDuration(shiftID: item.id, actual: false), breaks: items, isCancelled: item.status == .cancelled)
-        }
+        let breaksByShift = ModelAdapters.breaksByShift(allBreaks)
+        return allShifts.filter { !$0.isDeleted }.map { ModelAdapters.workInterval(for: $0, breaksByShift: breaksByShift) }
     }
 
     private var scheduledBreaks: [BreakInterval] {
@@ -453,6 +548,10 @@ struct ShiftEditorView: View {
 
     private var scheduledBreakMinutes: Int {
         scheduledBreaks.reduce(0) { $0 + max(0, Int($1.end.timeIntervalSince($1.start) / 60)) }
+    }
+
+    private var actualBreakMinutes: Int {
+        actualBreaks.reduce(0) { $0 + max(0, Int($1.end.timeIntervalSince($1.start) / 60)) }
     }
 
     private func issue(for fieldID: String) -> FormIssue? { issues.first { $0.fieldID == fieldID } }
@@ -474,7 +573,11 @@ struct ShiftEditorView: View {
                             var updated = drafts.wrappedValue
                             updated.removeAll { $0.id == draft.id }
                             drafts.wrappedValue = updated
-                        } label: { Image(systemName: "trash") }
+                        } label: {
+                            Image(systemName: "trash")
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
                             .buttonStyle(.borderless)
                             .accessibilityLabel("common.delete")
                     }
@@ -511,6 +614,7 @@ struct ShiftEditorView: View {
             }
             Button(action: onAdd) {
                 Label("shift.break.add", systemImage: "plus.circle")
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .buttonStyle(.borderless)
             .accessibilityIdentifier("shift.break.add.\(prefix)")
@@ -554,7 +658,6 @@ struct ShiftEditorView: View {
     private func hydrateDefaults() {
         guard !didHydrate else { return }
         didHydrate = true
-        syncingDates = true
         if jobID == nil, let first = jobs.first(where: \.isActive) {
             jobID = first.id
             applyJobDefaults(first)
@@ -570,29 +673,10 @@ struct ShiftEditorView: View {
             actualEnd = end
             actualBreakDrafts = scheduledBreakDrafts
         }
-        syncingDates = false
         Task { @MainActor in await Task.yield(); isHydrating = false }
     }
 
-    private func handleCrossDayChange(_ enabled: Bool) {
-        guard !syncingDates, !isHydrating else { return }
-        if !enabled {
-            syncingDates = true
-            let linked = ShiftDateLinker.disablingCrossDay(start: start, end: end)
-            end = linked.end
-            syncingDates = false
-            offerOvernightIfNeeded()
-        }
-        clearResolvedIssues()
-    }
-
-    private func offerOvernightIfNeeded() {
-        if !crossDayEnabled, end <= start, !showingConfirmation { presentConfirmation(.overnight) }
-    }
-
     private func applyJobDefaults(_ job: Job) {
-        let wasSyncingDates = syncingDates
-        syncingDates = true
         let range = ShiftDateLinker.defaultRange(
             for: start,
             startHour: job.defaultStartHour,
@@ -602,7 +686,6 @@ struct ShiftEditorView: View {
         )
         start = range.start
         end = range.end
-        crossDayEnabled = !Calendar.current.isDate(range.start, inSameDayAs: range.end)
         scheduledBreakDrafts = defaultBreakDrafts(start: start, end: end, minutes: job.defaultBreakMinutes)
         transportAmount = job.transportKind == .perShift ? job.transportAmount : 0
         if !actualConfirmed {
@@ -610,7 +693,6 @@ struct ShiftEditorView: View {
             actualEnd = end
             actualBreakDrafts = scheduledBreakDrafts
         }
-        syncingDates = wasSyncingDates
         resetSchedulePickers()
     }
 
@@ -654,8 +736,14 @@ struct ShiftEditorView: View {
         }
         guard problems.isEmpty else { present(problems); return }
 
-        let intervals = existingIntervals.filter { $0.id != proposed.id } + [proposed]
-        let proposedRange = DateInterval(start: start, end: end)
+        let proposals = limitCheckProposals(jobID: jobID, firstID: proposed.id)
+        let proposalIDs = Set(proposals.map(\.id))
+        let intervals = existingIntervals.filter { !proposalIDs.contains($0.id) } + proposals
+        // Every week a repeat would create is checked, not only the first one.
+        let proposedRange = DateInterval(
+            start: proposals.map(\.start).min() ?? start,
+            end: max(proposals.map(\.end).max() ?? end, start)
+        )
         let value = settings.first ?? UserSettings()
         let standardBreaches = value.workLimitEnabled
             ? WorkLimitEngine.exceededIntervals(
@@ -691,6 +779,41 @@ struct ShiftEditorView: View {
             return
         }
         requestPersist()
+    }
+
+    /// The shifts this save would create or change, as they count towards work-hour limits: the
+    /// confirmed actual times for the edited shift, the plan for repeated copies (which never carry
+    /// actual times), and nothing for cancelled or absent shifts. Copies that would be skipped
+    /// because of a conflict are left out.
+    private func limitCheckProposals(jobID: UUID, firstID: UUID) -> [ShiftInterval] {
+        let countsAsWork = status != .cancelled && status != .absent
+        let first: ShiftInterval
+        if actualConfirmed {
+            first = ShiftInterval(id: firstID, jobID: jobID, start: actualStart, end: actualEnd, breakMinutes: actualBreakMinutes, breaks: actualBreaks, isCancelled: !countsAsWork)
+        } else {
+            first = ShiftInterval(id: firstID, jobID: jobID, start: start, end: end, breakMinutes: scheduledBreakMinutes, breaks: scheduledBreaks, isCancelled: !countsAsWork)
+        }
+        guard shift?.recurrenceSeriesID == nil, repeatCount > 1 else { return [first] }
+        let copyStatus = Self.repeatedCopyStatus(status)
+        var proposals = [first]
+        for index in 1..<repeatCount {
+            guard let itemStart = occurrenceStart(index, from: start),
+                  let itemEnd = occurrenceStart(index, from: end) else { continue }
+            let offset = itemStart.timeIntervalSince(start)
+            let candidate = ShiftInterval(
+                id: UUID(), jobID: jobID, start: itemStart, end: itemEnd,
+                breakMinutes: scheduledBreakMinutes,
+                breaks: scheduledBreaks.map { BreakInterval(start: $0.start.addingTimeInterval(offset), end: $0.end.addingTimeInterval(offset)) },
+                isCancelled: copyStatus == .cancelled
+            )
+            if ConflictDetector.firstConflict(for: candidate, among: existingIntervals) == nil { proposals.append(candidate) }
+        }
+        return proposals
+    }
+
+    /// Future copies of a repeated shift start out planned: they haven't been worked (or missed) yet.
+    static func repeatedCopyStatus(_ status: ShiftStatus) -> ShiftStatus {
+        status == .completed || status == .absent ? .scheduled : status
     }
 
     private var vacationLimits: [VacationLimitInterval] {
@@ -739,9 +862,10 @@ struct ShiftEditorView: View {
         }
         let seriesID = repeatCount > 1 ? UUID() : nil
         var skipped = 0
+        var saved: [Shift] = []
         for index in 0..<repeatCount {
-            let itemStart = Calendar.current.date(byAdding: .weekOfYear, value: index, to: start)!
-            let itemEnd = Calendar.current.date(byAdding: .weekOfYear, value: index, to: end)!
+            guard let itemStart = occurrenceStart(index, from: start),
+                  let itemEnd = occurrenceStart(index, from: end) else { continue }
             let target: Shift
             if index == 0, let shift { target = shift }
             else {
@@ -750,13 +874,16 @@ struct ShiftEditorView: View {
                 target = Shift(jobID: jobID, scheduledStart: itemStart, scheduledEnd: itemEnd, status: status)
                 context.insert(target)
             }
+            // Only the shift being edited carries actual times; future weeks haven't been worked
+            // yet, so copying them would inflate "actual" earnings and hours.
+            let isFirst = index == 0
             target.jobID = jobID
             target.scheduledStart = itemStart
             target.scheduledEnd = itemEnd
-            target.status = status
-            target.actualConfirmed = actualConfirmed
-            target.actualStart = actualConfirmed ? Calendar.current.date(byAdding: .weekOfYear, value: index, to: actualStart) : nil
-            target.actualEnd = actualConfirmed ? Calendar.current.date(byAdding: .weekOfYear, value: index, to: actualEnd) : nil
+            target.status = isFirst ? status : Self.repeatedCopyStatus(status)
+            target.actualConfirmed = isFirst && actualConfirmed
+            target.actualStart = target.actualConfirmed ? actualStart : nil
+            target.actualEnd = target.actualConfirmed ? actualEnd : nil
             target.transportAmount = transportAmount
             target.bonusAmount = bonusAmount
             target.deductionAmount = deductionAmount
@@ -765,10 +892,13 @@ struct ShiftEditorView: View {
             target.updatedAt = Date()
             replaceBreaks(for: target, occurrenceOffset: itemStart.timeIntervalSince(start))
             snapshot(target, job: job)
-            scheduleSystemServices(for: target, job: job)
+            saved.append(target)
         }
         do {
             try context.save()
+            // Reminders and calendar events only after the save succeeded, so a failed save
+            // doesn't leave reminders pointing at shifts that don't exist.
+            saved.forEach { scheduleSystemServices(for: $0, job: job) }
             if skipped > 0 {
                 present([FormIssue("repeat.skipped", message: String(format: String(localized: "shift.repeat.skipped"), skipped))])
             } else {
@@ -840,9 +970,12 @@ struct ShiftEditorView: View {
                 replaceActualBreaks(for: target, occurrenceOffset: 0)
             }
             if target.id == source.id || !target.actualConfirmed { snapshot(target, job: job) }
-            scheduleSystemServices(for: target, job: job)
         }
-        do { try context.save(); dismiss() }
+        do {
+            try context.save()
+            targets.forEach { scheduleSystemServices(for: $0, job: job) }
+            dismiss()
+        }
         catch { present([FormIssue("save.failed", message: String(format: String(localized: "error.save.failed"), error.localizedDescription))]) }
     }
 
@@ -871,7 +1004,8 @@ struct ShiftEditorView: View {
             BreakInterval(start: $0.start.addingTimeInterval(offset), end: $0.end.addingTimeInterval(offset))
         }
         let rate = ModelAdapters.wageRate(for: shift.jobID, on: calcStart, rates: rates)
-        if let result = try? CalculationEngine.calculate(start: calcStart, end: calcEnd, breaks: calcBreaks, hourlyRate: rate, premiums: ModelAdapters.premiumSpecs(for: shift.jobID, on: calcStart, rules: premiumRules), transport: shift.transportAmount, bonus: shift.bonusAmount, deduction: shift.deductionAmount, roundingInterval: job.roundingIntervalMinutes, roundingDirection: job.roundingDirection, wageRoundingUnit: job.wageRoundingUnit, currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale)) {
+        let overtime = WageBatch.overtimeContext(batchData, job: job, start: calcStart, excluding: shift.id)
+        if let result = try? CalculationEngine.calculate(start: calcStart, end: calcEnd, breaks: calcBreaks, hourlyRate: rate, premiums: ModelAdapters.premiumSpecs(for: shift.jobID, on: calcStart, rules: premiumRules), transport: shift.transportAmount, bonus: shift.bonusAmount, deduction: shift.deductionAmount, roundingInterval: job.roundingIntervalMinutes, roundingDirection: job.roundingDirection, wageRoundingUnit: job.wageRoundingUnit, currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale), overtime: overtime) {
             shift.snapshotHourlyRate = rate
             shift.snapshotBaseWage = result.baseWage
             shift.snapshotPremiumWage = result.premiumWage
@@ -929,15 +1063,22 @@ struct ShiftEditorView: View {
         } else {
             targets = [shift]
         }
+        let removed = targets.map { (id: $0.id, eventID: $0.calendarEventID) }
         for target in targets {
             let targetID = target.id
-            let eventID = target.calendarEventID
             allBreaks.filter { $0.shiftID == targetID }.forEach(context.delete)
-            Task { await NotificationService.shared.cancelShiftReminder(shiftID: targetID) }
-            if let eventID { try? CalendarService.shared.delete(eventIdentifier: eventID) }
             context.delete(target)
         }
-        do { try context.save(); dismiss() }
+        do {
+            try context.save()
+            // Reminders and calendar events go only once the shifts are really gone.
+            for item in removed {
+                let targetID = item.id
+                Task { await NotificationService.shared.cancelShiftReminder(shiftID: targetID) }
+                if let eventID = item.eventID { try? CalendarService.shared.delete(eventIdentifier: eventID) }
+            }
+            dismiss()
+        }
         catch { present([FormIssue("delete.failed", message: String(format: String(localized: "error.save.failed"), error.localizedDescription))]) }
     }
 }

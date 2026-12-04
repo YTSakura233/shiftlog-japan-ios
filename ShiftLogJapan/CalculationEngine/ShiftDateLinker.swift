@@ -62,6 +62,17 @@ enum ShiftDateLinker {
         return min(max(candidate, range.lowerBound), range.upperBound)
     }
 
+    /// The first moment with `end`'s clock time after `start`, so a shift is never empty and never
+    /// longer than a day: 22:00 → 03:00 ends the next morning, 09:00 → 17:00 the same day, and an
+    /// end equal to the start means a full 24 hours.
+    static func normalizedEnd(start: Date, end: Date, calendar: Calendar = .current) -> Date {
+        var candidate = replacingDay(of: end, with: start, calendar: calendar)
+        if candidate <= start {
+            candidate = calendar.date(byAdding: .day, value: 1, to: candidate) ?? candidate.addingTimeInterval(86_400)
+        }
+        return candidate
+    }
+
     static func promoteEndToNextDay(start: Date, end: Date, calendar: Calendar = .current) -> Date {
         let sameDayEnd = replacingDay(of: end, with: start, calendar: calendar)
         return calendar.date(byAdding: .day, value: 1, to: sameDayEnd) ?? sameDayEnd

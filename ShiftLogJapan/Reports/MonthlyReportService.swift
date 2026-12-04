@@ -83,6 +83,7 @@ enum MonthlyReportService {
         premiumRules: [PremiumRule],
         payments: [Payment],
         currencyCode: String = AppConfiguration.defaultCurrencyCode,
+        weekStartDay: Int = 2,
         calendar: Calendar = .current,
         generatedAt: Date = Date()
     ) -> MonthlyReport {
@@ -91,33 +92,18 @@ enum MonthlyReportService {
         let jobsByID = Dictionary(uniqueKeysWithValues: jobs.map { ($0.id, $0) })
         let useActual = source == .actual
 
-        let rows: [(UUID, MonthlyReportShiftRow, WageCalculation)] = shifts
-            .filter {
-                !$0.isDeleted && $0.status != .cancelled
-            }
-            .compactMap { shift in
-                guard shift.status != .absent || source == .scheduled,
-                      let job = jobsByID[shift.jobID],
-                      !useActual || shift.actualConfirmed,
-                      let calculationStart = useActual ? shift.actualStart : shift.scheduledStart,
-                      let calculationEnd = useActual ? shift.actualEnd : shift.scheduledEnd,
-                      calculationStart < end,
-                      calculationEnd > start,
-                      let calculation = try? CalculationEngine.calculate(
-                        start: calculationStart,
-                        end: calculationEnd,
-                        breaks: ModelAdapters.breaks(for: shift.id, actual: useActual, all: breaks),
-                        hourlyRate: ModelAdapters.wageRate(for: shift.jobID, on: calculationStart, rates: rates),
-                        premiums: ModelAdapters.premiumSpecs(for: shift.jobID, on: calculationStart, rules: premiumRules),
-                        transport: shift.transportAmount,
-                        bonus: shift.bonusAmount,
-                        deduction: shift.deductionAmount,
-                        roundingInterval: job.roundingIntervalMinutes,
-                        roundingDirection: job.roundingDirection,
-                        wageRoundingUnit: job.wageRoundingUnit,
-                        currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale),
-                        calendar: calendar
-                      ) else { return nil }
+        let batch = WageBatch.Data(
+            jobs: jobs, shifts: shifts, breaks: breaks, rates: rates, premiumRules: premiumRules,
+            weekStartDay: weekStartDay,
+            currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale),
+            locale: locale
+        )
+        let rows: [(UUID, MonthlyReportShiftRow, WageCalculation)] = WageBatch
+            .calculate(batch, interval: DateInterval(start: start, end: end), source: source, calendar: calendar)
+            .compactMap { shift, calculation in
+                guard let job = jobsByID[shift.jobID] else { return nil }
+                let calculationStart = (useActual ? shift.actualStart : nil) ?? shift.scheduledStart
+                let calculationEnd = (useActual ? shift.actualEnd : nil) ?? shift.scheduledEnd
                 return (
                     shift.jobID,
                     MonthlyReportShiftRow(

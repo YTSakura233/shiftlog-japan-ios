@@ -38,10 +38,10 @@ import XCTest
 
     func testOnboardingLanguageSelectionUpdatesCurrentAndFollowingPages() {
         let cases = [
-            (option: "简体中文", languageTitle: "选择界面语言", continueTitle: "继续", purposeTitle: "你的主要用途", calendarTitle: "日历"),
-            (option: "繁體中文", languageTitle: "選擇介面語言", continueTitle: "繼續", purposeTitle: "你的主要用途", calendarTitle: "日曆"),
-            (option: "日本語", languageTitle: "表示言語を選択", continueTitle: "次へ", purposeTitle: "主な利用目的", calendarTitle: "カレンダー"),
-            (option: "English", languageTitle: "Choose a language", continueTitle: "Continue", purposeTitle: "How will you use the app?", calendarTitle: "Calendar")
+            (option: "简体中文", languageTitle: "选择界面语言", continueTitle: "继续", purposeTitle: "你的主要用途", calendarTitle: "日历", restoreTitle: "已有备份？从备份恢复"),
+            (option: "繁體中文", languageTitle: "選擇介面語言", continueTitle: "繼續", purposeTitle: "你的主要用途", calendarTitle: "日曆", restoreTitle: "已有備份？從備份還原"),
+            (option: "日本語", languageTitle: "表示言語を選択", continueTitle: "次へ", purposeTitle: "主な利用目的", calendarTitle: "カレンダー", restoreTitle: "バックアップから復元"),
+            (option: "English", languageTitle: "Choose a language", continueTitle: "Continue", purposeTitle: "How will you use the app?", calendarTitle: "Calendar", restoreTitle: "Restore from a backup")
         ]
 
         for item in cases {
@@ -55,11 +55,16 @@ import XCTest
             XCTAssertEqual(languageTitle.label, item.languageTitle)
             let continueButton = app.buttons["onboarding.continue"]
             XCTAssertEqual(continueButton.label, item.continueTitle)
+            // The restore entry is offered on the first page only, in the chosen language.
+            let restoreButton = app.buttons["onboarding.restore"]
+            XCTAssertTrue(restoreButton.exists)
+            XCTAssertEqual(restoreButton.label, item.restoreTitle)
             continueButton.tap()
 
             let purposeTitle = app.staticTexts["onboarding.purpose.title"]
             XCTAssertTrue(purposeTitle.waitForExistence(timeout: 2))
             XCTAssertEqual(purposeTitle.label, item.purposeTitle)
+            XCTAssertFalse(app.buttons["onboarding.restore"].exists)
 
             continueButton.tap()
             continueButton.tap()
@@ -83,11 +88,22 @@ import XCTest
         for (locale, expectedTitles) in cases {
             let app = launch(locale: locale)
             app.tabBars.buttons.element(boundBy: 1).tap()
-            for (range, expectedTitle) in zip(["day", "week", "month", "payPeriod", "year", "custom"], expectedTitles) {
+            for (range, expectedTitle) in zip(["day", "week", "month"], expectedTitles) {
                 let button = app.buttons["earnings.range.\(range)"]
                 XCTAssertTrue(button.waitForExistence(timeout: 2))
                 XCTAssertEqual(button.label, expectedTitle)
                 XCTAssertFalse(button.label.hasPrefix("range."))
+            }
+            // Pay period, year and custom live in the "More" menu.
+            for (range, expectedTitle) in zip(["payPeriod", "year", "custom"], expectedTitles.dropFirst(3)) {
+                let more = app.buttons["earnings.range.more"]
+                XCTAssertTrue(more.waitForExistence(timeout: 2))
+                more.tap()
+                let button = app.buttons["earnings.range.\(range)"]
+                XCTAssertTrue(button.waitForExistence(timeout: 2))
+                XCTAssertEqual(button.label, expectedTitle)
+                button.tap()
+                XCTAssertEqual(more.label.hasPrefix(expectedTitle), true)
             }
             app.terminate()
         }
@@ -168,9 +184,12 @@ import XCTest
         day.tap()
         XCTAssertTrue(app.descendants(matching: .any)["calendar.day.detail"].waitForExistence(timeout: 2))
         app.buttons["calendar.day.add"].tap()
-        XCTAssertTrue(app.switches["shift.crossDay"].waitForExistence(timeout: 2))
-        XCTAssertEqual(app.switches["shift.crossDay"].value as? String, "0")
-        XCTAssertTrue(app.descendants(matching: .any)["shift.start"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["shift.start"].waitForExistence(timeout: 2))
+        // Overnight shifts are detected from the times; there is no separate switch, and a new
+        // shift has no status picker.
+        XCTAssertFalse(app.switches["shift.crossDay"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["shift.status"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["shift.estimate"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["shift.end"].exists)
     }
 
@@ -209,6 +228,27 @@ import XCTest
         XCTAssertEqual(app.staticTexts["calendar.week.limit.worked"].label, "6h")
         XCTAssertEqual(app.staticTexts["calendar.week.limit.exceeded"].label, "2h")
         XCTAssertTrue(app.staticTexts["calendar.week.limit.range"].exists)
+    }
+
+    /// Xcode's accessibility audit on the main screens and the shift editor. Fails on missing
+    /// VoiceOver labels, hit areas under 44pt, unreachable elements and wrong traits.
+    /// Contrast, Dynamic Type and clipping are reviewed by hand (2026-12-03): what remains there is
+    /// system chrome (glass toolbar buttons, section headers), rows scrolled under the tab bar, the
+    /// month grid that is capped at xxxLarge on purpose (it has a large content viewer), and
+    /// layouts that switch via ViewThatFits/AnyLayout, which the audit reports as "partial".
+    func testAccessibilityAuditOfMainScreens() throws {
+        let app = launch(locale: "zh-Hans")
+        XCTAssertTrue(app.buttons["shift.add"].waitForExistence(timeout: 3))
+        let types: XCUIAccessibilityAuditType = [.sufficientElementDescription, .hitRegion, .elementDetection, .trait]
+        try app.performAccessibilityAudit(for: types)
+        for index in 1...3 {
+            app.tabBars.buttons.element(boundBy: index).tap()
+            try app.performAccessibilityAudit(for: types)
+        }
+        app.tabBars.buttons.element(boundBy: 0).tap()
+        app.buttons["shift.add"].tap()
+        XCTAssertTrue(app.buttons["shift.break.add.scheduled"].waitForExistence(timeout: 3))
+        try app.performAccessibilityAudit(for: types)
     }
 
     func testFloatingAddShiftButtonOnlyAppearsOnCalendarTab() {

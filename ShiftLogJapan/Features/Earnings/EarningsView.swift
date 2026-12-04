@@ -2,10 +2,13 @@ import SwiftUI
 import SwiftData
 import Charts
 import UniformTypeIdentifiers
+import PhotosUI
 
 enum EarningsRange: String, CaseIterable, Identifiable {
     case day, week, month, payPeriod, year, custom
     var id: String { rawValue }
+    static let primary: [EarningsRange] = [.day, .week, .month]
+    static let more: [EarningsRange] = [.payPeriod, .year, .custom]
     var localizedTitle: String {
         localizedTitle(locale: .current)
     }
@@ -39,6 +42,7 @@ enum TimeSource: String, CaseIterable, Identifiable {
 
 struct EarningsView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query private var jobs: [Job]
     @Query(sort: \Shift.scheduledStart) private var shifts: [Shift]
     @Query private var breaks: [ShiftBreak]
@@ -58,6 +62,7 @@ struct EarningsView: View {
     @State private var monthlyReportDocument: MonthlyReportDocument?
     @State private var monthlyReportFilename = "ShiftLog-Monthly.pdf"
     @State private var reportMessage: String?
+    @State private var isWide = false
 
     private var currencyCode: String {
         CurrencyCatalog.validated(settings.first?.currencyCode ?? AppConfiguration.defaultCurrencyCode)
@@ -68,7 +73,7 @@ struct EarningsView: View {
     }
 
     private var interval: DateInterval {
-        let calendar = Calendar.current
+        let calendar = Calendar.current.withFirstWeekday(settings.first?.weekStartDay ?? 2)
         switch range {
         case .day:
             let start = calendar.startOfDay(for: anchor)
@@ -94,24 +99,16 @@ struct EarningsView: View {
     }
 
     private var calculations: [(Shift, WageCalculation)] {
-        shifts.filter { shift in
-            !shift.isDeleted && shift.status != .cancelled && shift.scheduledStart < interval.end && shift.scheduledEnd > interval.start && (selectedJobID == nil || shift.jobID == selectedJobID)
-        }.compactMap { shift in
-            guard shift.status != .absent || source == .scheduled,
-                  let job = jobs.first(where: { $0.id == shift.jobID }) else { return nil }
-            let useActual = source == .actual
-            guard !useActual || shift.actualConfirmed, let start = useActual ? shift.actualStart : shift.scheduledStart, let end = useActual ? shift.actualEnd : shift.scheduledEnd else { return nil }
-            let result = try? CalculationEngine.calculate(
-                start: start, end: end, breaks: ModelAdapters.breaks(for: shift.id, actual: useActual, all: breaks),
-                hourlyRate: ModelAdapters.wageRate(for: shift.jobID, on: start, rates: rates),
-                premiums: ModelAdapters.premiumSpecs(for: shift.jobID, on: start, rules: premiumRules),
-                transport: shift.transportAmount, bonus: shift.bonusAmount, deduction: shift.deductionAmount,
-                roundingInterval: job.roundingIntervalMinutes, roundingDirection: job.roundingDirection,
-                wageRoundingUnit: job.wageRoundingUnit,
-                currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale)
-            )
-            return result.map { (shift, $0) }
-        }
+        WageBatch.calculate(batchData, interval: interval, source: source, jobID: selectedJobID)
+    }
+
+    private var batchData: WageBatch.Data {
+        WageBatch.Data(
+            jobs: jobs, shifts: shifts, breaks: breaks, rates: rates, premiumRules: premiumRules,
+            weekStartDay: settings.first?.weekStartDay ?? 2,
+            currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale),
+            locale: locale
+        )
     }
 
     private var periodHeading: PeriodHeading {
@@ -143,14 +140,35 @@ struct EarningsView: View {
     private var earningsContent: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
-                    controls
-                    totals
-                    if !calculations.isEmpty { jobChart; details }
-                    else { ContentUnavailableView("earnings.empty", systemImage: "banknote", description: Text("earnings.empty.description")) }
-                    paymentsSection
-                }.padding()
+                if isWide {
+                    // Two columns when there's room (iPhone Duo inner screen, landscape): the range
+                    // and totals on the left, the per-shift detail and payments on the right.
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(spacing: 16) {
+                            controls
+                            totals
+                            IncomeWallCard()
+                            if !calculations.isEmpty { jobChart }
+                        }
+                        .frame(maxWidth: .infinity)
+                        VStack(spacing: 16) {
+                            if !calculations.isEmpty { details } else { emptyState }
+                            paymentsSection
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .padding()
+                } else {
+                    VStack(spacing: 16) {
+                        controls
+                        totals
+                        IncomeWallCard()
+                        if !calculations.isEmpty { jobChart; details } else { emptyState }
+                        paymentsSection
+                    }.padding()
+                }
             }
+            .onGeometryChange(for: Bool.self) { $0.size.width >= AdaptiveLayout.wideMinWidth } action: { isWide = $0 }
             .navigationTitle("tab.earnings")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -183,28 +201,7 @@ struct EarningsView: View {
 
     private var controls: some View {
         VStack(spacing: 12) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(EarningsRange.allCases) { option in
-                        Button {
-                            range = option
-                            if option == .payPeriod, selectedJobID == nil { selectedJobID = jobs.first?.id }
-                        } label: {
-                            Text(option.localizedTitle(locale: locale))
-                                .font(.subheadline.weight(range == option ? .semibold : .regular))
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 44)
-                                .background(range == option ? Color.accentColor : Color.secondary.opacity(0.12), in: Capsule())
-                                .foregroundStyle(range == option ? .white : .primary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(range == option ? .isSelected : [])
-                        .accessibilityIdentifier("earnings.range.\(option.rawValue)")
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-            .accessibilityLabel("earnings.range")
+            rangeSelector
             if range == .custom {
                 DatePicker("range.start", selection: $customStart, displayedComponents: .date)
                     .onChange(of: customStart) { _, newStart in if customEnd < newStart { customEnd = newStart } }
@@ -237,15 +234,89 @@ struct EarningsView: View {
         }.appCard()
     }
 
+    /// Day / week / month as a segmented control, and the less common ranges in a "More" menu, so the
+    /// row fits on every width (six capsules overflowed and cut "Custom" off on phones).
+    private var rangeSelector: some View {
+        // At accessibility text sizes the menu goes under the segments so its title isn't cut to "…".
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            HStack(spacing: 2) {
+                ForEach(EarningsRange.primary) { option in
+                    Button { select(option) } label: {
+                        Text(option.localizedTitle(locale: locale))
+                            .font(.subheadline.weight(range == option ? .semibold : .regular))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .background(range == option ? Color.accentColor : .clear, in: Capsule())
+                            .foregroundStyle(range == option ? .white : .primary)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(range == option ? .isSelected : [])
+                    .accessibilityIdentifier("earnings.range.\(option.rawValue)")
+                }
+            }
+            .padding(3)
+            .background(Color.secondary.opacity(0.12), in: Capsule())
+
+            Menu {
+                ForEach(EarningsRange.more) { option in
+                    Button { select(option) } label: {
+                        if range == option {
+                            Label(option.localizedTitle(locale: locale), systemImage: "checkmark")
+                        } else {
+                            Text(option.localizedTitle(locale: locale))
+                        }
+                    }
+                    .accessibilityIdentifier("earnings.range.\(option.rawValue)")
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(EarningsRange.more.contains(range)
+                         ? range.localizedTitle(locale: locale)
+                         : String(localized: "range.more", defaultValue: "More", locale: locale))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                }
+                .font(.subheadline.weight(EarningsRange.more.contains(range) ? .semibold : .regular))
+                .padding(.horizontal, 14)
+                .frame(minHeight: 42)
+                .background(EarningsRange.more.contains(range) ? Color.accentColor : Color.secondary.opacity(0.12), in: Capsule())
+                .foregroundStyle(EarningsRange.more.contains(range) ? .white : .primary)
+            }
+            .accessibilityIdentifier("earnings.range.more")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("earnings.range")
+    }
+
+    private func select(_ option: EarningsRange) {
+        range = option
+        if option == .payPeriod, selectedJobID == nil { selectedJobID = jobs.first?.id }
+    }
+
+    private var emptyState: some View {
+        ContentUnavailableView("earnings.empty", systemImage: "banknote", description: Text("earnings.empty.description"))
+    }
+
     private var totals: some View {
-        let total = calculations.reduce(Decimal.zero) { $0 + $1.1.total }
-        let labor = calculations.reduce(Decimal.zero) { $0 + $1.1.baseWage + $1.1.premiumWage }
-        let transport = calculations.reduce(Decimal.zero) { $0 + $1.1.transport }
-        let minutes = calculations.reduce(0) { $0 + $1.1.effectiveMinutes }
+        // `calculations` recomputes every shift's wage, so read it once per render.
+        let rows = calculations
+        let total = rows.reduce(Decimal.zero) { $0 + $1.1.total }
+        let labor = rows.reduce(Decimal.zero) { $0 + $1.1.baseWage + $1.1.premiumWage }
+        let transport = rows.reduce(Decimal.zero) { $0 + $1.1.transport }
+        let minutes = rows.reduce(0) { $0 + $1.1.effectiveMinutes }
         return VStack(alignment: .leading, spacing: 12) {
             Text(source == .scheduled ? "earnings.estimated" : "earnings.actualEstimate").font(.caption).foregroundStyle(.secondary)
             Text(money(total)).font(.system(.largeTitle, design: .rounded).bold().monospacedDigit())
-            HStack { earningMetric("earnings.labor", money(labor)); earningMetric("shift.transport", money(transport)); earningMetric("earnings.hours", DurationFormatter.string(minutes: minutes)) }
+            // Side by side when the values fit on one line, stacked at large text sizes.
+            ViewThatFits(in: .horizontal) {
+                HStack { earningMetric("earnings.labor", money(labor)); earningMetric("shift.transport", money(transport)); earningMetric("earnings.hours", DurationFormatter.string(minutes: minutes)) }
+                VStack(alignment: .leading, spacing: 8) { earningMetric("earnings.labor", money(labor)); earningMetric("shift.transport", money(transport)); earningMetric("earnings.hours", DurationFormatter.string(minutes: minutes)) }
+            }
             Text("disclaimer.estimate").font(.caption).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading).appCard()
     }
@@ -255,8 +326,10 @@ struct EarningsView: View {
     }
 
     private var jobChart: some View {
+        let totalsByJob = Dictionary(grouping: calculations, by: \.0.jobID)
+            .mapValues { $0.reduce(Decimal.zero) { $0 + $1.1.total } }
         let data = jobs.compactMap { job -> (Job, Decimal)? in
-            let value = calculations.filter { $0.0.jobID == job.id }.reduce(Decimal.zero) { $0 + $1.1.total }
+            let value = totalsByJob[job.id] ?? 0
             return value == 0 ? nil : (job, value)
         }
         return Chart(data, id: \.0.id) { item in
@@ -272,7 +345,7 @@ struct EarningsView: View {
                     HStack { Text(jobs.first { $0.id == shift.jobID }?.displayName ?? String(localized: "job.unknown")); Spacer(); Text(money(calc.total)).font(.headline.monospacedDigit()) }
                     Text(shift.scheduledStart, format: .dateTime.month().day().hour().minute()).font(.subheadline)
                     Text(String(format: String(localized: "earnings.breakdown"), money(calc.baseWage), money(calc.premiumWage), money(calc.transport))).font(.caption).foregroundStyle(.secondary)
-                    if !calc.appliedRuleNames.isEmpty { Label(calc.appliedRuleNames.joined(separator: ", "), systemImage: "moon.stars").font(.caption).foregroundStyle(.secondary) }
+                    if !calc.appliedRuleNames.isEmpty { Label(calc.appliedRuleNames.map { PremiumRuleNames.display($0, locale: locale) }.formatted(.list(type: .and).locale(locale)), systemImage: "plus.forwardslash.minus").font(.caption).foregroundStyle(.secondary) }
                 }.padding(.vertical, 7)
                 Divider()
             }
@@ -319,7 +392,8 @@ struct EarningsView: View {
             rates: rates,
             premiumRules: premiumRules,
             payments: payments,
-            currencyCode: currencyCode
+            currencyCode: currencyCode,
+            weekStartDay: settings.first?.weekStartDay ?? 2
         )
         let data = MonthlyReportService.render(report)
         guard !data.isEmpty else {
@@ -329,6 +403,23 @@ struct EarningsView: View {
         monthlyReportDocument = MonthlyReportDocument(data: data)
         monthlyReportFilename = MonthlyReportService.filename(for: report.month)
         exportingMonthlyReport = true
+    }
+}
+
+enum PaymentDeduction: String, CaseIterable, Identifiable, Hashable {
+    case incomeTax, employmentInsurance, healthInsurance, pension, residentTax, other
+    var id: String { rawValue }
+    /// Income tax and employment insurance are what most part-time payslips show.
+    static let shownByDefault: Set<PaymentDeduction> = [.incomeTax, .employmentInsurance]
+    var titleKey: LocalizedStringKey {
+        switch self {
+        case .incomeTax: "payment.incomeTax"
+        case .employmentInsurance: "payment.employmentInsurance"
+        case .healthInsurance: "payment.healthInsurance"
+        case .pension: "payment.pension"
+        case .residentTax: "payment.residentTax"
+        case .other: "payment.otherDeductions"
+        }
     }
 }
 
@@ -354,6 +445,11 @@ struct PaymentEditorView: View {
     @State private var receivedDate = Date()
     @State private var notes = ""
     @State private var issues: [FormIssue] = []
+    @State private var shownDeductions: Set<PaymentDeduction> = PaymentDeduction.shownByDefault
+    @State private var payslipPhoto: PhotosPickerItem?
+    @State private var readingPayslip = false
+    @State private var payslipMessage: String?
+    @Query private var documents: [EmploymentDocument]
 
     private var currencyCode: String {
         CurrencyCatalog.validated(settings.first?.currencyCode ?? AppConfiguration.defaultCurrencyCode)
@@ -361,6 +457,17 @@ struct PaymentEditorView: View {
 
     private func money(_ amount: Decimal) -> String {
         CurrencyFormatter.string(amount, code: currencyCode, locale: locale)
+    }
+
+    private func deductionBinding(_ kind: PaymentDeduction) -> Binding<Decimal> {
+        switch kind {
+        case .incomeTax: $incomeTax
+        case .employmentInsurance: $employmentInsurance
+        case .healthInsurance: $healthInsurance
+        case .pension: $pension
+        case .residentTax: $residentTax
+        case .other: $otherDeductions
+        }
     }
 
     init(defaultInterval: DateInterval, selectedJobID: UUID?) {
@@ -376,17 +483,50 @@ struct PaymentEditorView: View {
                 if let issue = issues.first(where: { $0.fieldID == "payment.field.job" }) { InlineFieldError(message: issue.message) }
                 DatePicker("range.start", selection: $start, displayedComponents: .date)
                 DatePicker("range.end", selection: $end, in: start..., displayedComponents: .date)
+                Section {
+                    PhotosPicker(selection: $payslipPhoto, matching: .images) {
+                        Label("payslip.scan", systemImage: "doc.text.viewfinder")
+                    }
+                    .accessibilityIdentifier("payslip.scan")
+                    let scanned = documents.filter { $0.type == .payslip && !$0.recognizedText.isEmpty }
+                    if !scanned.isEmpty {
+                        Menu {
+                            ForEach(scanned) { document in
+                                Button(document.originalFileName) { applyPayslip(document.recognizedText) }
+                            }
+                        } label: {
+                            Label("payslip.fromLibrary", systemImage: "folder")
+                        }
+                    }
+                    if readingPayslip { ProgressView() }
+                    if let payslipMessage { Text(payslipMessage).font(.caption).foregroundStyle(.secondary) }
+                } footer: {
+                    Text("payslip.footer")
+                }
                 MoneyField("payment.gross", amount: $gross, currencyCode: currencyCode, accessibilityID: "payment.gross")
+                    .id("gross.\(formRevision)")
                 Section("payment.deductions") {
-                    MoneyField("payment.incomeTax", amount: $incomeTax, currencyCode: currencyCode)
-                    MoneyField("payment.employmentInsurance", amount: $employmentInsurance, currencyCode: currencyCode)
-                    MoneyField("payment.healthInsurance", amount: $healthInsurance, currencyCode: currencyCode)
-                    MoneyField("payment.pension", amount: $pension, currencyCode: currencyCode)
-                    MoneyField("payment.residentTax", amount: $residentTax, currencyCode: currencyCode)
-                    MoneyField("payment.otherDeductions", amount: $otherDeductions, currencyCode: currencyCode)
+                    // Only the usual part-time deductions are shown at first; the rest are added on
+                    // demand so the form isn't six empty money fields long.
+                    ForEach(PaymentDeduction.allCases.filter(shownDeductions.contains)) { kind in
+                        MoneyField(kind.titleKey, amount: deductionBinding(kind), currencyCode: currencyCode, accessibilityID: "payment.deduction.\(kind.rawValue)")
+                            .id("\(kind.rawValue).\(formRevision)")
+                    }
+                    let hidden = PaymentDeduction.allCases.filter { !shownDeductions.contains($0) }
+                    if !hidden.isEmpty {
+                        Menu {
+                            ForEach(hidden) { kind in
+                                Button(kind.titleKey) { shownDeductions.insert(kind) }
+                            }
+                        } label: {
+                            Label("payment.deduction.add", systemImage: "plus.circle")
+                        }
+                        .accessibilityIdentifier("payment.deduction.add")
+                    }
                     LabeledContent("payment.deductions", value: money(totalDeductions))
                 }
                 MoneyField("payment.received", amount: $received, currencyCode: currencyCode, accessibilityID: "payment.received")
+                    .id("received.\(formRevision)")
                 DatePicker("payment.receivedDate", selection: $receivedDate, displayedComponents: .date)
                 TextField("shift.notes", text: $notes, axis: .vertical)
                 LabeledContent("payment.estimated", value: money(estimatedLabor + estimatedTransport))
@@ -403,15 +543,61 @@ struct PaymentEditorView: View {
             .onAppear { if jobID == nil { jobID = jobs.first?.id } }
             .onChange(of: start) { _, newStart in if end < newStart { end = newStart } }
             .onChange(of: jobID) { _, value in if value != nil { issues.removeAll { $0.fieldID == "payment.field.job" } } }
+            .onChange(of: payslipPhoto) { _, item in
+                guard let item else { return }
+                Task { await readPayslip(item) }
+            }
         }
+    }
+
+    /// MoneyField keeps its own text while shown; bumping this redraws the fields after a payslip
+    /// fills them in.
+    @State private var formRevision = 0
+
+    private func readPayslip(_ item: PhotosPickerItem) async {
+        readingPayslip = true
+        defer { readingPayslip = false }
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadCorruptFile) }
+            let rows = try await Task.detached(priority: .userInitiated) { try DeviceOCRService.recognizeRows(in: data) }.value
+            applyPayslip(rows.joined(separator: "\n"))
+        } catch {
+            payslipMessage = error.localizedDescription
+        }
+    }
+
+    /// Fills only the fields found on the payslip and shows the deductions it filled; nothing is
+    /// saved until the user taps Save.
+    private func applyPayslip(_ text: String) {
+        let fields = PayslipFieldMapper.map(text)
+        guard !fields.isEmpty else {
+            payslipMessage = AppLocalization.string("payslip.none", defaultValue: "No payslip amounts were found.", locale: locale)
+            return
+        }
+        if let value = fields.gross { gross = value }
+        if let value = fields.received { received = value }
+        let deductions: [(PaymentDeduction, Decimal?)] = [
+            (.incomeTax, fields.incomeTax), (.employmentInsurance, fields.employmentInsurance),
+            (.healthInsurance, fields.healthInsurance), (.pension, fields.pension), (.residentTax, fields.residentTax)
+        ]
+        var filled = [fields.gross, fields.received].compactMap { $0 }.count
+        for (kind, value) in deductions {
+            guard let value else { continue }
+            deductionBinding(kind).wrappedValue = value
+            shownDeductions.insert(kind)
+            filled += 1
+        }
+        formRevision += 1
+        payslipMessage = String(format: AppLocalization.string("payslip.filled", defaultValue: "Filled %d fields. Check them against the payslip.", locale: locale), filled)
     }
 
     private var includedShifts: [Shift] {
         guard let jobID else { return [] }
         let inclusiveEnd = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: end)) ?? end
+        let period = DateInterval(start: Calendar.current.startOfDay(for: start), end: max(inclusiveEnd, start))
         return shifts.filter {
-            !$0.isDeleted && $0.status != .cancelled && $0.jobID == jobID &&
-            $0.scheduledStart < inclusiveEnd && $0.scheduledEnd > start
+            !$0.isDeleted && $0.status != .cancelled && $0.status != .absent && $0.jobID == jobID &&
+            ModelAdapters.shiftBelongs(start: $0.scheduledStart, to: period)
         }
     }
 

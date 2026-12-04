@@ -1,4 +1,5 @@
 import XCTest
+import SwiftData
 import PDFKit
 import Foundation
 @testable import ShiftLogJapan
@@ -558,7 +559,7 @@ final class CalculationEngineTests: XCTestCase {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let productRoots = ["ShiftLogJapan", "ShiftLogWidget"].map { repository.appendingPathComponent($0, isDirectory: true) }
+        let productRoots = ["ShiftLogJapan", "ShiftLogWidget", "Shared"].map { repository.appendingPathComponent($0, isDirectory: true) }
         let forbiddenTokens = [
             "URLSession", "URLRequest", "NSURLSession", "NWPathMonitor",
             "import Network", "import CloudKit", "import WebKit", "import StoreKit",
@@ -574,6 +575,14 @@ final class CalculationEngineTests: XCTestCase {
             for case let fileURL as URL in enumerator where fileURL.pathExtension == "swift" {
                 let source = try String(contentsOf: fileURL, encoding: .utf8)
                 let relativePath = fileURL.path.replacingOccurrences(of: repository.path + "/", with: "")
+                // The one exception: opening the app's own page in the system Settings app.
+                if relativePath == "ShiftLogJapan/SystemServices/SystemSettingsOpener.swift" {
+                    let opens = source.components(separatedBy: "UIApplication.shared.open(").count - 1
+                    if opens != 1 || !source.contains("URL(string: UIApplication.openSettingsURLString)") || source.contains("http") {
+                        violations.append("\(relativePath): may only open UIApplication.openSettingsURLString")
+                    }
+                    continue
+                }
                 for token in forbiddenTokens where source.contains(token) {
                     violations.append("\(relativePath): \(token)")
                 }
@@ -813,6 +822,112 @@ final class CalculationEngineTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(SharedWidgetSnapshot.self, from: data), snapshot)
     }
 
+    @MainActor func testWidgetWeeklyTotalsMatchHomeWeekStartAndClipping() throws {
+        // Reproduces the simulator data: home showed 25h55m while the widget showed 28h40m.
+        let jobID = UUID()
+        func shift(_ month: Int, _ day: Int, _ hour: Int, _ minute: Int = 0, hours: Double, breakAfter: Double?, breakMinutes: Int) -> (Shift, ShiftBreak?) {
+            let start = date(2026, month, day, hour, minute)
+            let item = Shift(jobID: jobID, scheduledStart: start, scheduledEnd: start.addingTimeInterval(hours * 3_600))
+            guard let breakAfter else { return (item, nil) }
+            let breakStart = start.addingTimeInterval(breakAfter * 3_600)
+            return (item, ShiftBreak(shiftID: item.id, isActual: false, start: breakStart, end: breakStart.addingTimeInterval(Double(breakMinutes) * 60)))
+        }
+        let items = [
+            shift(11, 29, 21, hours: 4, breakAfter: 2.5, breakMinutes: 15), // Sunday, crosses into Monday
+            shift(11, 30, 11, hours: 6, breakAfter: 3, breakMinutes: 30),
+            shift(12, 1, 21, hours: 4, breakAfter: 2.5, breakMinutes: 15),
+            shift(12, 2, 11, hours: 6, breakAfter: 3, breakMinutes: 30),
+            shift(12, 3, 18, 5, hours: 55.0 / 60, breakAfter: nil, breakMinutes: 0),
+            shift(12, 3, 21, hours: 4, breakAfter: 2.5, breakMinutes: 15),
+            shift(12, 4, 11, hours: 6, breakAfter: 3, breakMinutes: 30)
+        ]
+        let cancelled = Shift(jobID: jobID, scheduledStart: date(2026, 12, 2, 8), scheduledEnd: date(2026, 12, 2, 10))
+        cancelled.status = .cancelled
+        let shifts = items.map(\.0) + [cancelled]
+        let breaks = items.compactMap(\.1)
+        let now = date(2026, 12, 3, 20)
+
+        let mondayWeeks = WidgetSnapshotService.weeklyTotals(
+            shifts: shifts, breaks: breaks, from: now, to: now, weekStartDay: 2, calendar: calendar
+        )
+        let monday = try XCTUnwrap(mondayWeeks.first)
+        XCTAssertEqual(mondayWeeks.count, 1)
+        XCTAssertEqual(monday.start, date(2026, 11, 30, 0))
+        XCTAssertEqual(monday.end, date(2026, 12, 7, 0))
+        XCTAssertEqual(monday.minutes, 25 * 60 + 55)
+        XCTAssertEqual(monday.shiftCount, 7)
+
+        var mondayCalendar = calendar
+        mondayCalendar.firstWeekday = 2
+        let homeRisk = WorkLimitEngine.weeklyRisk(
+            containing: now,
+            shifts: shifts.filter { $0.status != .cancelled }.map { item in
+                let scheduled = ModelAdapters.breaks(for: item.id, actual: false, all: breaks)
+                return ShiftInterval(
+                    id: item.id, jobID: item.jobID, start: item.scheduledStart, end: item.scheduledEnd,
+                    breakMinutes: scheduled.reduce(0) { $0 + Int($1.end.timeIntervalSince($1.start) / 60) },
+                    breaks: scheduled, isCancelled: false
+                )
+            },
+            limitMinutes: 1_680, cautionMinutes: 1_440, warningMinutes: 1_560,
+            weekStartDay: 2, calendar: calendar
+        )
+        XCTAssertEqual(monday.minutes, homeRisk.minutes)
+
+        let sunday = try XCTUnwrap(WidgetSnapshotService.weeklyTotals(
+            shifts: shifts, breaks: breaks, from: now, to: now, weekStartDay: 1, calendar: calendar
+        ).first)
+        XCTAssertEqual(sunday.start, date(2026, 11, 29, 0))
+        XCTAssertEqual(sunday.minutes, 28 * 60 + 40)
+    }
+
+    @MainActor func testWidgetWeeklyTotalsCoverEveryWeekInRange() {
+        let totals = WidgetSnapshotService.weeklyTotals(
+            shifts: [], breaks: [],
+            from: date(2026, 11, 26, 12), to: date(2027, 2, 1, 12),
+            weekStartDay: 2, calendar: calendar
+        )
+        XCTAssertEqual(totals.first?.start, date(2026, 11, 23, 0))
+        XCTAssertEqual(totals.last?.start, date(2027, 2, 1, 0))
+        XCTAssertTrue(zip(totals, totals.dropFirst()).allSatisfy { $0.end == $1.start })
+    }
+
+    func testMonthGridFollowsConfiguredWeekStart() {
+        let month = date(2026, 12, 15, 12)
+        let monday = calendar.withFirstWeekday(2).monthGridInterval(containing: month)
+        XCTAssertEqual(monday.start, date(2026, 11, 30, 0))
+        XCTAssertEqual(monday.end, date(2027, 1, 11, 0))
+        let sunday = calendar.withFirstWeekday(1).monthGridInterval(containing: month)
+        XCTAssertEqual(sunday.start, date(2026, 11, 29, 0))
+        // Grid rows agree with the weekly summary week for the same setting.
+        XCTAssertEqual(calendar.withFirstWeekday(2).dateInterval(of: .weekOfYear, for: date(2026, 12, 3, 20))?.start, monday.start)
+        // A month starting on the configured weekday has no leading days.
+        XCTAssertEqual(calendar.withFirstWeekday(3).monthGridInterval(containing: month).start, date(2026, 12, 1, 0))
+        XCTAssertEqual(calendar.withFirstWeekday(0).firstWeekday, 1)
+        XCTAssertEqual(calendar.withFirstWeekday(9).firstWeekday, 7)
+    }
+
+    func testWeekdayHeaderStartsFromConfiguredWeekdayInAppLanguage() {
+        XCTAssertEqual(
+            calendar.withFirstWeekday(2).orderedVeryShortWeekdaySymbols(locale: Locale(identifier: "zh-Hans")),
+            ["一", "二", "三", "四", "五", "六", "日"]
+        )
+        XCTAssertEqual(
+            calendar.withFirstWeekday(1).orderedVeryShortWeekdaySymbols(locale: Locale(identifier: "ja")),
+            ["日", "月", "火", "水", "木", "金", "土"]
+        )
+        let english = calendar.withFirstWeekday(2).orderedVeryShortWeekdaySymbols(locale: Locale(identifier: "en"))
+        XCTAssertEqual(english.count, 7)
+        XCTAssertEqual(english.first, "M")
+        XCTAssertEqual(english.last, "S")
+    }
+
+    func testWidgetSnapshotWithoutWeeklyTotalsStillDecodes() throws {
+        let legacy = #"{"generatedAt":0,"localeCode":"ja","scheduledShifts":[]}"#
+        let snapshot = try JSONDecoder().decode(SharedWidgetSnapshot.self, from: Data(legacy.utf8))
+        XCTAssertNil(snapshot.weeklyTotals)
+    }
+
     func testActualMonthlyReportUsesActualDateInsteadOfScheduledDate() {
         let job = Job(displayName: "咖啡店", colorHex: "#315C8C")
         let rate = WageRate(jobID: job.id, hourlyAmount: 1_200)
@@ -840,6 +955,88 @@ final class CalculationEngineTests: XCTestCase {
 
         XCTAssertEqual(report.shifts.count, 1)
         XCTAssertEqual(report.shifts.first?.start, shift.actualStart)
+    }
+
+    func testNotificationBudgetKeepsDocumentRemindersAndNearestShifts() {
+        let now = date(2026, 12, 3, 12)
+        let job = Job(displayName: "便利店", colorHex: "#315C8C")
+        job.payReminderEnabled = true
+        // Two shifts a day for 30 days: far more reminders than iOS keeps.
+        let shifts = (0..<60).map { index in
+            let start = date(2026, 12, 4, 9).addingTimeInterval(Double(index) * 12 * 3_600)
+            return Shift(jobID: job.id, scheduledStart: start, scheduledEnd: start.addingTimeInterval(4 * 3_600))
+        }
+        let visa = CredentialReminder(type: .passport, dueDate: date(2027, 6, 1, 0))
+        let reserved = NotificationBudget.reservedSlots(jobs: [job], credentialReminders: [visa], now: now, calendar: calendar)
+        XCTAssertEqual(reserved, 6, "one pay reminder plus five document reminders still ahead")
+
+        let planned = NotificationBudget.shiftsToSchedule(shifts, reservedSlots: reserved, now: now, calendar: calendar)
+        XCTAssertLessThanOrEqual(reserved + planned.count * NotificationBudget.slotsPerShift, NotificationBudget.systemLimit - NotificationBudget.headroom)
+        XCTAssertEqual(planned.first?.id, shifts.first?.id, "the nearest shifts keep their reminders")
+        XCTAssertEqual(planned.map(\.scheduledStart), planned.map(\.scheduledStart).sorted())
+        let windowEnd = calendar.date(byAdding: .day, value: NotificationBudget.shiftWindowDays, to: now)!
+        XCTAssertTrue(planned.allSatisfy { $0.scheduledStart < windowEnd })
+    }
+
+    func testNotificationBudgetSkipsCancelledPastAndDistantShifts() {
+        let now = date(2026, 12, 3, 12)
+        let job = Job(displayName: "便利店", colorHex: "#315C8C")
+        let past = Shift(jobID: job.id, scheduledStart: date(2026, 12, 2, 9), scheduledEnd: date(2026, 12, 2, 13))
+        let cancelled = Shift(jobID: job.id, scheduledStart: date(2026, 12, 5, 9), scheduledEnd: date(2026, 12, 5, 13))
+        cancelled.status = .cancelled
+        let distant = Shift(jobID: job.id, scheduledStart: date(2027, 1, 20, 9), scheduledEnd: date(2027, 1, 20, 13))
+        let soon = Shift(jobID: job.id, scheduledStart: date(2026, 12, 6, 9), scheduledEnd: date(2026, 12, 6, 13))
+        let planned = NotificationBudget.shiftsToSchedule([past, cancelled, distant, soon], reservedSlots: 0, now: now, calendar: calendar)
+        XCTAssertEqual(planned.map(\.id), [soon.id])
+    }
+
+    func testWorkIntervalUsesConfirmedActualTimesAndIgnoresAbsentShifts() {
+        let job = Job(displayName: "便利店", colorHex: "#315C8C")
+        let worked = Shift(jobID: job.id, scheduledStart: date(2026, 12, 1, 9), scheduledEnd: date(2026, 12, 1, 13))
+        worked.actualStart = date(2026, 12, 1, 9)
+        worked.actualEnd = date(2026, 12, 1, 15)
+        worked.actualConfirmed = true
+        let actualBreak = ShiftBreak(shiftID: worked.id, isActual: true, start: date(2026, 12, 1, 12), end: date(2026, 12, 1, 12).addingTimeInterval(30 * 60))
+        let plannedBreak = ShiftBreak(shiftID: worked.id, isActual: false, start: date(2026, 12, 1, 11), end: date(2026, 12, 1, 11).addingTimeInterval(15 * 60))
+        let absent = Shift(jobID: job.id, scheduledStart: date(2026, 12, 2, 9), scheduledEnd: date(2026, 12, 2, 17))
+        absent.status = .absent
+        let breaksByShift = ModelAdapters.breaksByShift([actualBreak, plannedBreak])
+
+        let workedInterval = ModelAdapters.workInterval(for: worked, breaksByShift: breaksByShift)
+        XCTAssertEqual(workedInterval.effectiveMinutes, 6 * 60 - 30, "confirmed actual times and actual breaks count")
+        XCTAssertEqual(ModelAdapters.workInterval(for: absent, breaksByShift: breaksByShift).effectiveMinutes, 0)
+
+        let unconfirmed = Shift(jobID: job.id, scheduledStart: date(2026, 12, 3, 9), scheduledEnd: date(2026, 12, 3, 13))
+        unconfirmed.actualStart = date(2026, 12, 3, 9)
+        unconfirmed.actualEnd = date(2026, 12, 3, 20)
+        XCTAssertEqual(ModelAdapters.workInterval(for: unconfirmed, breaksByShift: [:]).effectiveMinutes, 4 * 60, "unconfirmed actual times are ignored")
+    }
+
+    @MainActor
+    func testRepeatedCopiesStartOutPlanned() {
+        XCTAssertEqual(ShiftEditorView.repeatedCopyStatus(.completed), .scheduled)
+        XCTAssertEqual(ShiftEditorView.repeatedCopyStatus(.absent), .scheduled)
+        XCTAssertEqual(ShiftEditorView.repeatedCopyStatus(.scheduled), .scheduled)
+        XCTAssertEqual(ShiftEditorView.repeatedCopyStatus(.cancelled), .cancelled)
+    }
+
+    func testCrossMonthShiftBelongsOnlyToTheMonthItStarts() {
+        let job = Job(displayName: "便利店", colorHex: "#315C8C")
+        let rate = WageRate(jobID: job.id, hourlyAmount: 1_200)
+        let shift = Shift(jobID: job.id, scheduledStart: date(2026, 7, 31, 22), scheduledEnd: date(2026, 8, 1, 3))
+
+        func report(_ month: Date) -> MonthlyReport {
+            MonthlyReportService.makeReport(
+                month: month, source: .scheduled, locale: Locale(identifier: "zh-Hans"),
+                jobs: [job], shifts: [shift], breaks: [], rates: [rate], premiumRules: [], payments: [],
+                calendar: calendar
+            )
+        }
+
+        XCTAssertEqual(report(date(2026, 7, 1, 0)).shifts.count, 1, "the night shift is reported in the month it starts")
+        XCTAssertEqual(report(date(2026, 8, 1, 0)).shifts.count, 0, "and not counted again in the next month")
+        XCTAssertTrue(ModelAdapters.shiftBelongs(start: date(2026, 7, 31, 22), to: DateInterval(start: date(2026, 7, 1, 0), end: date(2026, 8, 1, 0))))
+        XCTAssertFalse(ModelAdapters.shiftBelongs(start: date(2026, 8, 1, 0), to: DateInterval(start: date(2026, 7, 1, 0), end: date(2026, 8, 1, 0))))
     }
 
     func testTraditionalChineseMonthlyPDFPaginatesAndIsSearchable() throws {
@@ -1030,5 +1227,401 @@ final class CalculationEngineTests: XCTestCase {
         XCTAssertEqual(CalculationEngine.round(minutes: 100, interval: 45, direction: .nearest), 90)
         XCTAssertEqual(CalculationEngine.round(minutes: 91, interval: 60, direction: .up), 120)
         XCTAssertEqual(CalculationEngine.round(minutes: 91, interval: 1, direction: .down), 91)
+    }
+
+    func testNormalizedEndMakesOvernightShiftsAutomatic() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        func at(_ day: Int, _ hour: Int) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))!
+        }
+        XCTAssertEqual(ShiftDateLinker.normalizedEnd(start: at(3, 22), end: at(3, 3), calendar: calendar), at(4, 3))
+        XCTAssertEqual(ShiftDateLinker.normalizedEnd(start: at(3, 9), end: at(5, 17), calendar: calendar), at(3, 17))
+        XCTAssertEqual(ShiftDateLinker.normalizedEnd(start: at(3, 9), end: at(3, 9), calendar: calendar), at(4, 9))
+    }
+
+    func testRepeatRuleCountsOccurrencesUpToTheEndDate() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        let start = calendar.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 18))!
+        let fourWeeksLater = calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 0))!
+        XCTAssertEqual(ShiftRepeatRule.none.occurrenceCount(start: start, until: fourWeeksLater, calendar: calendar), 1)
+        XCTAssertEqual(ShiftRepeatRule.weekly.occurrenceCount(start: start, until: fourWeeksLater, calendar: calendar), 5)
+        XCTAssertEqual(ShiftRepeatRule.biweekly.occurrenceCount(start: start, until: fourWeeksLater, calendar: calendar), 3)
+        XCTAssertEqual(ShiftRepeatRule.everyFourWeeks.occurrenceCount(start: start, until: fourWeeksLater, calendar: calendar), 2)
+        let farFuture = calendar.date(byAdding: .year, value: 5, to: start)!
+        XCTAssertEqual(ShiftRepeatRule.weekly.occurrenceCount(start: start, until: farFuture, calendar: calendar), 53)
+    }
+
+    func testYenUsesPlainSymbolOrJapaneseSuffix() {
+        XCTAssertEqual(CurrencyFormatter.string(1_234, code: "JPY", locale: Locale(identifier: "zh_Hans_CN")), "¥1,234")
+        XCTAssertEqual(CurrencyFormatter.string(1_234, code: "JPY", locale: Locale(identifier: "ja_JP")), "1,234円")
+        XCTAssertEqual(CurrencyFormatter.string(-500, code: "JPY", locale: Locale(identifier: "en_US")), "-¥500")
+        XCTAssertEqual(CurrencyCatalog.symbol(for: "JPY", locale: Locale(identifier: "zh_Hant_TW")), "¥")
+    }
+
+    func testJapaneseHolidays2026IncludeSubstituteAndCitizensHolidays() {
+        let calendar = JapaneseHolidays.calendar
+        let table = JapaneseHolidays.holidays(in: 2026)
+        let expected: [(Int, Int)] = [
+            (1, 1), (1, 12), (2, 11), (2, 23), (3, 20), (4, 29), (5, 3), (5, 4), (5, 5), (5, 6),
+            (7, 20), (8, 11), (9, 21), (9, 22), (9, 23), (10, 12), (11, 3), (11, 23)
+        ]
+        XCTAssertEqual(Set(table.keys), Set(expected.map { JapaneseHolidays.MonthDay(month: $0.0, day: $0.1) }))
+        XCTAssertEqual(table[JapaneseHolidays.MonthDay(month: 5, day: 6)], "振替休日")
+        XCTAssertEqual(table[JapaneseHolidays.MonthDay(month: 9, day: 22)], "国民の休日")
+        let newYear = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 10))!
+        XCTAssertTrue(JapaneseHolidays.isHoliday(newYear))
+        let ordinary = calendar.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 10))!
+        XCTAssertFalse(JapaneseHolidays.isHoliday(ordinary))
+        XCTAssertTrue(JapaneseHolidays.holidays(in: 2019).isEmpty)
+    }
+
+    func testHolidayPremiumAppliesOnlyOnPublicHolidays() throws {
+        let calendar = JapaneseHolidays.calendar
+        let rule = PremiumSpec(name: "Holiday", percentage: Decimal(string: "0.25")!, holidaysOnly: true)
+        let holidayStart = calendar.date(from: DateComponents(year: 2026, month: 11, day: 3, hour: 10))!
+        let holiday = try CalculationEngine.calculate(start: holidayStart, end: holidayStart.addingTimeInterval(3_600), breaks: [], hourlyRate: 1_200, premiums: [rule], calendar: calendar)
+        XCTAssertEqual(holiday.premiumWage, 300)
+        let weekdayStart = calendar.date(from: DateComponents(year: 2026, month: 11, day: 4, hour: 10))!
+        let weekday = try CalculationEngine.calculate(start: weekdayStart, end: weekdayStart.addingTimeInterval(3_600), breaks: [], hourlyRate: 1_200, premiums: [rule], calendar: calendar)
+        XCTAssertEqual(weekday.premiumWage, 0)
+    }
+
+    func testStatutoryOvertimeAddsQuarterOverEightHoursADay() throws {
+        let calendar = JapaneseHolidays.calendar
+        let start = calendar.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 9))!
+        let result = try CalculationEngine.calculate(
+            start: start, end: start.addingTimeInterval(10 * 3_600), breaks: [],
+            hourlyRate: 1_200, premiums: [], overtime: StatutoryOvertimeContext(), calendar: calendar
+        )
+        XCTAssertEqual(result.baseWage, 12_000)
+        XCTAssertEqual(result.overtimeMinutes, 120)
+        XCTAssertEqual(result.premiumWage, 600)
+        XCTAssertEqual(result.countedDayMinutes, 600)
+        XCTAssertEqual(result.countedWeekMinutes, 480)
+
+        // A second shift the same day is overtime from its first minute.
+        var later = StatutoryOvertimeContext()
+        later.priorDayMinutes = 480
+        let second = try CalculationEngine.calculate(
+            start: start.addingTimeInterval(11 * 3_600), end: start.addingTimeInterval(12 * 3_600), breaks: [],
+            hourlyRate: 1_200, premiums: [], overtime: later, calendar: calendar
+        )
+        XCTAssertEqual(second.overtimeMinutes, 60)
+    }
+
+    func testStatutoryOvertimeCountsTheWeekAndRestDay() throws {
+        let calendar = JapaneseHolidays.calendar
+        let thursday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 9))!
+        var context = StatutoryOvertimeContext()
+        context.priorWeekMinutes = 2_350
+        let weekly = try CalculationEngine.calculate(
+            start: thursday, end: thursday.addingTimeInterval(8 * 3_600), breaks: [],
+            hourlyRate: 1_200, premiums: [], overtime: context, calendar: calendar
+        )
+        XCTAssertEqual(weekly.overtimeMinutes, 430)
+        XCTAssertEqual(weekly.countedWeekMinutes, 50)
+
+        let sunday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 9))!
+        var rest = StatutoryOvertimeContext()
+        rest.restWeekday = 1
+        let restDay = try CalculationEngine.calculate(
+            start: sunday, end: sunday.addingTimeInterval(4 * 3_600), breaks: [],
+            hourlyRate: 1_200, premiums: [], overtime: rest, calendar: calendar
+        )
+        XCTAssertEqual(restDay.restDayMinutes, 240)
+        XCTAssertEqual(restDay.premiumWage, 1_680)
+        XCTAssertEqual(restDay.countedWeekMinutes, 0)
+    }
+
+    private var tokyo: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        return calendar
+    }
+
+    func testScheduleParserReadsCommonJapaneseFormats() {
+        let calendar = tokyo
+        let reference = calendar.date(from: DateComponents(year: 2026, month: 12, day: 1))!
+        let lines = [
+            "12月シフト表",
+            "12/5(金) 18:00〜22:00",
+            "１２月６日（土）　１０：００－１５：３０",
+            "7日(日) 22時-翌5時",
+            "12/8",
+            "9:30~14:00",
+            "メモ 3-4 人",
+            "1/3 9:00-13:00"
+        ]
+        let drafts = ScheduleTextParser.parse(lines, reference: reference, calendar: calendar)
+        func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int = 0) -> Date {
+            calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+        }
+        XCTAssertEqual(drafts.map(\.start), [at(2026, 12, 5, 18), at(2026, 12, 6, 10), at(2026, 12, 7, 22), at(2026, 12, 8, 9, 30), at(2027, 1, 3, 9)])
+        XCTAssertEqual(drafts.map(\.end), [at(2026, 12, 5, 22), at(2026, 12, 6, 15, 30), at(2026, 12, 8, 5), at(2026, 12, 8, 14), at(2027, 1, 3, 13)])
+    }
+
+    func testPayslipMapperFindsAmountsOnTheSameOrNextRow() {
+        let text = """
+        給与明細 2026年11月分
+        総支給額 ¥98,500
+        所得税 1,230
+        雇用保険料
+        591円
+        健康保険 0
+        差引支給額 96,679円
+        """
+        let fields = PayslipFieldMapper.map(text)
+        XCTAssertEqual(fields.gross, 98_500)
+        XCTAssertEqual(fields.incomeTax, 1_230)
+        XCTAssertEqual(fields.employmentInsurance, 591)
+        XCTAssertEqual(fields.healthInsurance, 0)
+        XCTAssertNil(fields.pension)
+        XCTAssertEqual(fields.received, 96_679)
+        XCTAssertTrue(PayslipFieldMapper.map("no numbers here").isEmpty)
+    }
+
+    func testOCRRowsJoinCellsOnTheSameLine() {
+        let pieces = [
+            OCRPiece(text: "18:00-22:00", box: CGRect(x: 0.5, y: 0.80, width: 0.3, height: 0.04)),
+            OCRPiece(text: "12/5(金)", box: CGRect(x: 0.1, y: 0.805, width: 0.2, height: 0.04)),
+            OCRPiece(text: "12/6(土)", box: CGRect(x: 0.1, y: 0.70, width: 0.2, height: 0.04))
+        ]
+        XCTAssertEqual(OCRRowGrouper.rows(pieces), ["12/5(金) 18:00-22:00", "12/6(土)"])
+    }
+
+    func testIncomeWallProjectionUsesScheduleOrAverage() {
+        let calendar = tokyo
+        let now = calendar.date(from: DateComponents(year: 2026, month: 7, day: 2))!
+        func calc(_ total: Decimal, transport: Decimal = 0) -> WageCalculation {
+            WageCalculation(rawMinutes: 0, effectiveMinutes: 0, baseWage: total - transport, premiumWage: 0, transport: transport, total: total, premiumMinutes: [:], appliedRuleNames: [])
+        }
+        let job = Job(displayName: "A")
+        let past = Shift(jobID: job.id, scheduledStart: calendar.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 9))!, scheduledEnd: calendar.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 17))!)
+        let future = Shift(jobID: job.id, scheduledStart: calendar.date(from: DateComponents(year: 2026, month: 8, day: 1, hour: 9))!, scheduledEnd: calendar.date(from: DateComponents(year: 2026, month: 8, day: 1, hour: 17))!)
+        let status = IncomeWallStatus.make(year: 2026, worked: [(past, calc(600_000, transport: 20_000)), (future, calc(10_000))], now: now, calendar: calendar)
+        XCTAssertEqual(status.taxableToDate, 580_000)
+        XCTAssertEqual(status.transportToDate, 20_000)
+        XCTAssertEqual(status.taxableScheduled, 590_000)
+        // Half the year has passed, so the average carried forward (~575,000) beats the 10,000 still scheduled.
+        XCTAssertGreaterThan(status.taxableProjected, 1_100_000)
+        XCTAssertLessThan(status.taxableProjected, 1_200_000)
+        let walls = IncomeWallCatalog.walls(for: 2026)
+        XCTAssertEqual(walls.map(\.amount), [1_060_000, 1_100_000, 1_230_000, 1_300_000, 1_500_000, 1_600_000])
+        XCTAssertEqual(status.nextWall(in: walls)?.amount, 1_060_000)
+        XCTAssertEqual(status.firstWallCrossedByProjection(in: walls)?.amount, 1_060_000)
+        XCTAssertEqual(IncomeWallCatalog.walls(for: 2024).map(\.amount), [1_000_000, 1_030_000, 1_060_000, 1_300_000])
+    }
+
+    func testTransportCapAndCommuterPassApplyPerMonth() {
+        let calendar = tokyo
+        let capped = Job(displayName: "Cap")
+        capped.transportKindRaw = TransportKind.perShift.rawValue
+        capped.transportMonthlyCap = 1_000
+        let pass = Job(displayName: "Pass")
+        pass.transportKindRaw = TransportKind.commuterPass.rawValue
+        pass.transportAmount = 6_000
+        func calc(_ transport: Decimal) -> WageCalculation {
+            WageCalculation(rawMinutes: 60, effectiveMinutes: 60, baseWage: 1_000, premiumWage: 0, transport: transport, total: 1_000 + transport, premiumMinutes: [:], appliedRuleNames: [])
+        }
+        func day(_ m: Int, _ d: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: m, day: d, hour: 9))! }
+        let rows: [((Job, Date), WageCalculation)] = [
+            ((capped, day(12, 1)), calc(400)), ((capped, day(12, 2)), calc(400)), ((capped, day(12, 3)), calc(400)),
+            ((capped, day(1, 4)), calc(400)),
+            ((pass, day(12, 1)), calc(0)), ((pass, day(12, 2)), calc(500)), ((pass, day(1, 5)), calc(0))
+        ]
+        let result = WageBatch.applyingTransportRules(rows, jobOf: { $0.0 }, startOf: { $0.1 }, calendar: calendar).map(\.1)
+        XCTAssertEqual(result.map(\.transport), [400, 400, 200, 400, 6_000, 0, 6_000])
+        XCTAssertEqual(result[2].total, 1_200)
+    }
+
+    func testWorkLimitAlertsFireOncePerWeekAndLevel() {
+        let calendar = tokyo
+        let monday = calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 9))!
+        let intervals = (0..<4).map { offset -> ShiftInterval in
+            let start = calendar.date(byAdding: .day, value: offset, to: monday)!
+            return ShiftInterval(id: UUID(), jobID: UUID(), start: start, end: start.addingTimeInterval(7 * 3_600), breakMinutes: 0, isCancelled: false)
+        }
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 20))!
+        let alerts = WorkLimitAlertPlanner.alerts(shifts: intervals, limitMinutes: 1_680, cautionMinutes: 1_440, warningMinutes: 1_560, weekStartDay: 2, alreadySent: [:], now: now, calendar: calendar)
+        XCTAssertEqual(alerts.count, 1)
+        XCTAssertEqual(alerts.first?.level, .warning)
+        XCTAssertEqual(alerts.first?.minutes, 1_680)
+        XCTAssertEqual(alerts.first?.isNextWeek, false)
+        let sent = [WorkLimitAlertPlanner.key(for: alerts[0].weekStart): RiskLevel.warning.rawValue]
+        XCTAssertTrue(WorkLimitAlertPlanner.alerts(shifts: intervals, limitMinutes: 1_680, cautionMinutes: 1_440, warningMinutes: 1_560, weekStartDay: 2, alreadySent: sent, now: now, calendar: calendar).isEmpty)
+    }
+
+    @MainActor
+    func testClockInPicksTheShiftOnNowOrNearest() {
+        let job = Job(displayName: "A")
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let onNow = Shift(jobID: job.id, scheduledStart: now.addingTimeInterval(-1_800), scheduledEnd: now.addingTimeInterval(3_600))
+        let later = Shift(jobID: job.id, scheduledStart: now.addingTimeInterval(1_200), scheduledEnd: now.addingTimeInterval(9_000))
+        let farAway = Shift(jobID: job.id, scheduledStart: now.addingTimeInterval(5 * 3_600), scheduledEnd: now.addingTimeInterval(8 * 3_600))
+        XCTAssertTrue(ClockService.shiftToClockInto([later, onNow, farAway], now: now) === onNow)
+        XCTAssertTrue(ClockService.shiftToClockInto([later, farAway], now: now) === later)
+        XCTAssertNil(ClockService.shiftToClockInto([farAway], now: now))
+        later.actualStart = now
+        XCTAssertTrue(ClockService.openShift(in: [onNow, later]) === later)
+    }
+
+    @MainActor
+    func testWidgetVacationDaysMatchHomeRollingHours() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let day0 = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 8, day: 3)))
+        func day(_ offset: Int, hour: Int = 0) -> Date { calendar.date(byAdding: DateComponents(day: offset, hour: hour), to: day0)! }
+        let job = Job(displayName: "A")
+        let shift = Shift(jobID: job.id, scheduledStart: day(2, hour: 9), scheduledEnd: day(2, hour: 17))
+        let vacation = VacationLimitInterval(id: UUID(), interval: DateInterval(start: day(0), end: day(14)), allowedMinutesPerSevenDays: 40 * 60)
+
+        let totals = try XCTUnwrap(WidgetSnapshotService.vacationDayTotals(
+            shifts: [shift], breaks: [], vacations: [vacation],
+            limits: (28 * 60, 24 * 60, 26 * 60), from: day(0, hour: 10), days: 20, calendar: calendar
+        ))
+        XCTAssertEqual(totals.count, 14, "only days inside the vacation")
+        XCTAssertEqual(totals.first?.start, day(0))
+        let intervals = [ModelAdapters.workInterval(for: shift, breaksByShift: [:])]
+        for total in totals {
+            let home = WorkLimitEngine.vacationRollingSevenDayRisk(
+                containing: total.start, shifts: intervals, vacations: [vacation],
+                standardLimitMinutes: 28 * 60, standardCautionMinutes: 24 * 60, standardWarningMinutes: 26 * 60, calendar: calendar
+            )
+            XCTAssertEqual(total.minutes, home?.minutes)
+        }
+        XCTAssertEqual(totals[2].minutes, 480)
+        XCTAssertNil(WidgetSnapshotService.vacationDayTotals(
+            shifts: [shift], breaks: [], vacations: [], limits: (1, 1, 1), from: day0, days: 5, calendar: calendar
+        ))
+    }
+
+    func testClockLinkStaysInsideTheApp() throws {
+        XCTAssertEqual(AppLinks.clock.scheme, "io.github.ytsakura233.qinji")
+        XCTAssertTrue(AppLinks.isClock(AppLinks.clock))
+        XCTAssertFalse(AppLinks.isClock(try XCTUnwrap(URL(string: "io.github.ytsakura233.qinji://other"))))
+        XCTAssertFalse(AppLinks.isClock(try XCTUnwrap(URL(string: "https://clock"))))
+    }
+
+    @MainActor
+    private func makeInMemoryContext() throws -> ModelContext {
+        let schema = Schema([
+            UserSettings.self, Job.self, WageRate.self, PremiumRule.self,
+            Shift.self, ShiftBreak.self, Payment.self, EmploymentDocument.self,
+            CredentialReminder.self, VacationPeriod.self
+        ])
+        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)])
+        return ModelContext(container)
+    }
+
+    /// A backup exported from a set-up phone, restored from onboarding on a fresh install.
+    @MainActor
+    func testOnboardingRestoreReplacesDataAndCompletesSetup() throws {
+        let source = try makeInMemoryContext()
+        let oldSettings = UserSettings()
+        oldSettings.localeCode = "ja"
+        oldSettings.onboardingCompleted = true
+        oldSettings.disclaimerAcceptedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        let job = Job(displayName: "Cafe")
+        let shift = Shift(jobID: job.id, scheduledStart: Date(timeIntervalSince1970: 1_800_000_000), scheduledEnd: Date(timeIntervalSince1970: 1_800_014_400))
+        let models: [any PersistentModel] = [oldSettings, job, WageRate(jobID: job.id, hourlyAmount: 1_250), shift]
+        for model in models { source.insert(model) }
+        try source.save()
+        let data = try BackupService.encode(
+            settings: try source.fetch(FetchDescriptor<UserSettings>()), jobs: [job],
+            rates: try source.fetch(FetchDescriptor<WageRate>()), rules: [], shifts: [shift], breaks: [], payments: []
+        )
+
+        // Fresh install mid-onboarding: a settings record exists, nothing else.
+        let target = try makeInMemoryContext()
+        let pending = UserSettings()
+        pending.localeCode = "zh-Hans"
+        target.insert(pending)
+        try target.save()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        try BackupRestoreService.restore(
+            BackupService.decode(data), into: target,
+            completingOnboarding: true, fallbackLocaleCode: "zh-Hans", automaticBackupFolder: folder
+        )
+
+        let settings = try target.fetch(FetchDescriptor<UserSettings>())
+        XCTAssertEqual(settings.count, 1)
+        XCTAssertEqual(settings.first?.localeCode, "ja")
+        XCTAssertEqual(settings.first?.onboardingCompleted, true)
+        XCTAssertEqual(settings.first?.disclaimerAcceptedAt, Date(timeIntervalSince1970: 1_700_000_000))
+        XCTAssertEqual(try target.fetch(FetchDescriptor<Job>()).map(\.displayName), ["Cafe"])
+        XCTAssertEqual(try target.fetch(FetchDescriptor<Shift>()).count, 1)
+        // Nothing worth keeping existed, so no automatic backup was written.
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    /// A backup without settings still finishes setup, in the language chosen on the first page.
+    @MainActor
+    func testOnboardingRestoreWithoutSettingsUsesChosenLanguage() throws {
+        let payload = try BackupService.decode(BackupService.encode(settings: [], jobs: [Job(displayName: "A")], rates: [], rules: [], shifts: [], breaks: [], payments: []))
+        let target = try makeInMemoryContext()
+        try BackupRestoreService.restore(payload, into: target, completingOnboarding: true, fallbackLocaleCode: "en", automaticBackupFolder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let settings = try target.fetch(FetchDescriptor<UserSettings>())
+        XCTAssertEqual(settings.count, 1)
+        XCTAssertEqual(settings.first?.localeCode, "en")
+        XCTAssertEqual(settings.first?.onboardingCompleted, true)
+        XCTAssertNotNil(settings.first?.disclaimerAcceptedAt)
+    }
+
+    /// Restoring over existing data from Settings keeps a copy of that data first.
+    @MainActor
+    func testRestoreOverExistingDataWritesAutomaticBackup() throws {
+        let target = try makeInMemoryContext()
+        target.insert(Job(displayName: "Old"))
+        try target.save()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let payload = try BackupService.decode(BackupService.encode(settings: [], jobs: [Job(displayName: "New")], rates: [], rules: [], shifts: [], breaks: [], payments: []))
+        try BackupRestoreService.restore(payload, into: target, automaticBackupFolder: folder)
+        XCTAssertEqual(try target.fetch(FetchDescriptor<Job>()).map(\.displayName), ["New"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 1)
+        XCTAssertTrue(try target.fetch(FetchDescriptor<UserSettings>()).isEmpty, "Settings restore doesn't invent settings")
+    }
+
+    func testNonBackupFileGetsReadableMessage() {
+        let error = Result { try BackupService.decode(Data("{}".utf8)) }
+        guard case .failure(let failure) = error else { return XCTFail("expected a decoding error") }
+        let message = MainActor.assumeIsolated { BackupRestoreService.message(for: failure, locale: Locale(identifier: "zh-Hans")) }
+        XCTAssertEqual(message, "这不是从勤记导出的备份文件。")
+    }
+
+    @MainActor
+    func testClockToggleClocksInThenOut() throws {
+        let schema = Schema([
+            UserSettings.self, Job.self, WageRate.self, PremiumRule.self,
+            Shift.self, ShiftBreak.self, Payment.self, EmploymentDocument.self,
+            CredentialReminder.self, VacationPeriod.self
+        ])
+        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)])
+        let context = ModelContext(container)
+        let job = Job(displayName: "A")
+        context.insert(job)
+        try context.save()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+        guard case .clockedIn(_, _, let created) = ClockService.toggle(context: context, now: start) else {
+            return XCTFail("expected clock in")
+        }
+        XCTAssertTrue(created)
+        // A second press straight away doesn't end the shift.
+        guard case .alreadyClockedIn = ClockService.toggle(context: context, now: start.addingTimeInterval(30)) else {
+            return XCTFail("expected the double-press guard")
+        }
+        guard case .clockedOut(_, let minutes) = ClockService.toggle(context: context, now: start.addingTimeInterval(2 * 3_600)) else {
+            return XCTFail("expected clock out")
+        }
+        XCTAssertEqual(minutes, 120)
+        let shift = try XCTUnwrap(try context.fetch(FetchDescriptor<Shift>()).first)
+        XCTAssertTrue(shift.actualConfirmed)
+        XCTAssertEqual(shift.status, .completed)
+        XCTAssertNil(ClockService.openShift(in: [shift]))
     }
 }

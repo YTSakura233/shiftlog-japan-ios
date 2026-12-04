@@ -1,0 +1,4 @@
+"Clock in with ${applicationName}" = "用${applicationName}上班打卡";
+"Start my shift in ${applicationName}" = "在${applicationName}开始上班";
+"Clock out with ${applicationName}" = "用${applicationName}下班打卡";
+"End my shift in ${applicationName}" = "在${applicationName}结束上班";

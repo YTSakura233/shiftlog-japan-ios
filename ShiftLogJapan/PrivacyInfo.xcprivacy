@@ -9,6 +9,18 @@
     <key>NSPrivacyCollectedDataTypes</key>
     <array/>
     <key>NSPrivacyAccessedAPITypes</key>
-    <array/>
+    <array>
+        <dict>
+            <!-- UserDefaults(suiteName:) on the shared App Group: the app writes the widget
+                 snapshot and the widget reads it. 1C8F.1 = read/write data shared within the
+                 same App Group. -->
+            <key>NSPrivacyAccessedAPIType</key>
+            <string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+            <key>NSPrivacyAccessedAPITypeReasons</key>
+            <array>
+                <string>1C8F.1</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>

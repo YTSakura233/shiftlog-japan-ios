@@ -30,44 +30,100 @@ struct CalendarDashboardView: View {
     @State private var editingShift: Shift?
     @State private var showingDayDetail = false
     @State private var showingNewShift = false
+    @State private var isWide = false
+    @State private var clockMessage: String?
+    @State private var showingImport = false
+    @Environment(\.modelContext) private var context
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// At accessibility text sizes rows of side-by-side values stack instead, so nothing is cut off.
+    private var stacksRows: Bool { dynamicTypeSize.isAccessibilitySize }
+    private var metricsLayout: AnyLayout {
+        stacksRows ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
+    }
 
     private var activeShifts: [Shift] { shifts.filter { !$0.isDeleted && $0.status != .cancelled } }
 
     var body: some View {
         let breaches = workLimitBreaches
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    summary
-                    Picker("calendar.view", selection: $display) {
-                        ForEach(CalendarDisplay.allCases) { Text($0.localizedTitle(locale: locale)).tag($0) }
-                    }.pickerStyle(.segmented)
-                    periodHeader
-                    if !breaches.isEmpty { exceededRangeLegend(breaches) }
-                    switch display {
-                    case .month:
-                        MonthGridView(month: selectedDate, shifts: activeShifts, jobs: jobs, breaches: breaches, selectedDate: $selectedDate) { date in
-                            selectedDate = date
-                            showingDayDetail = true
-                        }
-                    case .week: weekView(breaches: breaches)
-                    case .day: dayView(breaches: breaches)
-                    case .year: YearHeatView(year: selectedDate, shifts: activeShifts, breaks: breaks, breaches: breaches, selectedDate: $selectedDate, display: $display)
-                    }
-                }.padding()
+            Group {
+                if isWide { wideLayout(breaches: breaches) } else { compactLayout(breaches: breaches) }
             }
-            .contentMargins(.bottom, 88, for: .scrollContent)
-            .simultaneousGesture(periodSwipeGesture)
+            // Width, not device model: the iPhone Duo's inner screen, landscape on large phones and
+            // split-screen windows all get the two-column layout when there is room for it.
+            .onGeometryChange(for: Bool.self) { $0.size.width >= AdaptiveLayout.wideMinWidth } action: { isWide = $0 }
             .overlay(alignment: .bottomTrailing) {
-                addShiftButton
-                    .padding(.trailing, 20)
-                    .padding(.bottom, 16)
+                // In two columns the day detail has its own add button right beside the calendar.
+                if !isWide {
+                    addShiftButton
+                        .padding(.trailing, 20)
+                        .padding(.bottom, 16)
+                }
             }
             .navigationTitle("app.name")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("calendar.today") { selectedDate = Date() } } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showingImport = true } label: { Image(systemName: "doc.text.viewfinder") }
+                        .accessibilityLabel("import.title")
+                        .accessibilityIdentifier("calendar.import")
+                }
+                ToolbarItem(placement: .topBarTrailing) { Button("calendar.today") { selectedDate = Date() } }
+            }
+            .sheet(isPresented: $showingImport) { ScheduleImportView() }
             .sheet(item: $editingShift) { ShiftEditorView(shift: $0) }
             .sheet(isPresented: $showingDayDetail) { DayDetailView(date: selectedDate) }
             .sheet(isPresented: $showingNewShift) { ShiftEditorView(initialDate: selectedDate) }
+        }
+    }
+
+    private func compactLayout(breaches: [WorkLimitBreach]) -> some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                summary
+                calendarContent(breaches: breaches)
+            }.padding()
+        }
+        .contentMargins(.bottom, 88, for: .scrollContent)
+        .simultaneousGesture(periodSwipeGesture)
+    }
+
+    /// Calendar on the left, the selected day and the week's hours on the right. Tapping a day
+    /// selects it in place instead of opening a sheet.
+    private func wideLayout(breaches: [WorkLimitBreach]) -> some View {
+        HStack(spacing: 0) {
+            ScrollView {
+                calendarContent(breaches: breaches).padding()
+            }
+            .contentMargins(.bottom, 88, for: .scrollContent)
+            .simultaneousGesture(periodSwipeGesture)
+            .frame(maxWidth: .infinity)
+            Divider().ignoresSafeArea(edges: .bottom)
+            VStack(spacing: 0) {
+                summary.padding([.horizontal, .top])
+                DayDetailView(date: selectedDate, embedded: true)
+            }
+            .background(Color(.systemGroupedBackground))
+            .frame(width: 360)
+            .accessibilityIdentifier("calendar.wide.detail")
+        }
+    }
+
+    @ViewBuilder private func calendarContent(breaches: [WorkLimitBreach]) -> some View {
+        Picker("calendar.view", selection: $display) {
+            ForEach(CalendarDisplay.allCases) { Text($0.localizedTitle(locale: locale)).tag($0) }
+        }.pickerStyle(.segmented)
+        periodHeader
+        if !breaches.isEmpty { exceededRangeLegend(breaches) }
+        switch display {
+        case .month:
+            MonthGridView(month: selectedDate, weekStartDay: workWeekCalendar.firstWeekday, shifts: activeShifts, breaks: breaks, jobs: jobs, breaches: breaches, selectedDate: $selectedDate) { date in
+                selectedDate = date
+                if !isWide { showingDayDetail = true }
+            }
+        case .week: weekView(breaches: breaches)
+        case .day: dayView(breaches: breaches)
+        case .year: YearHeatView(year: selectedDate, shifts: activeShifts, breaks: breaks, breaches: breaches, selectedDate: $selectedDate, display: $display)
         }
     }
 
@@ -99,25 +155,107 @@ struct CalendarDashboardView: View {
 
     private var summary: some View {
         let monthShifts = activeShifts.filter { $0.scheduledStart >= selectedDate.startOfMonth && $0.scheduledStart < selectedDate.endOfMonth }
-        let intervals = monthShifts.map(interval(for:))
+        let intervals = workIntervals(for: monthShifts)
         let minutes = intervals.reduce(0) { $0 + $1.effectiveMinutes }
         let currentRisk = risk(containing: Date())
-        let next = activeShifts.first { $0.scheduledEnd > Date() }
+        // Shifts already worked or in progress (shown by the clock row) aren't "next".
+        let next = activeShifts.first { $0.scheduledEnd > Date() && $0.status != .absent && $0.status != .completed && $0.actualStart == nil }
+        let limitEnabled = settings.first?.workLimitEnabled ?? true
         return VStack(alignment: .leading, spacing: 12) {
             if let next, let job = job(next.jobID) {
                 Label("summary.next", systemImage: "clock.badge.checkmark").font(.caption).foregroundStyle(.secondary)
                 HStack { Circle().fill(Color(hex: job.colorHex)).frame(width: 10); Text(job.displayName).font(.headline); Spacer(); Text(next.scheduledStart, format: .dateTime.weekday().hour().minute()) }
             } else { Label("summary.noNext", systemImage: "calendar.badge.plus") }
             Divider()
-            HStack {
+            metricsLayout {
                 metric("summary.monthHours", DurationFormatter.string(minutes: minutes))
-                metric("summary.workDays", "\(Set(monthShifts.map { Calendar.current.startOfDay(for: $0.scheduledStart) }).count)")
-                metric("summary.weekRisk", DurationFormatter.string(minutes: currentRisk.minutes), color: riskColor(currentRisk.level))
+                metric("summary.workDays", "\(Set(monthShifts.filter { $0.status != .absent }.map { Calendar.current.startOfDay(for: $0.scheduledStart) }).count)")
+                metric("summary.weekRisk", weekHoursText(currentRisk, limitEnabled: limitEnabled), color: riskColor(currentRisk.level))
+            }
+            if limitEnabled, currentRisk.limitMinutes > 0 {
+                weekLimitBar(currentRisk)
             }
             if currentRisk.level != .safe {
                 Label(riskText(currentRisk), systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(riskColor(currentRisk.level))
             }
-        }.appCard()
+            Divider()
+            clockRow
+        }.appCard(onGroupedBackground: isWide)
+    }
+
+    /// One-tap clock in / out. Clocking in uses the shift that's on now (or about to start), or
+    /// starts one for the most recent job; clocking out confirms the actual times.
+    @ViewBuilder private var clockRow: some View {
+        let open = ClockService.openShift(in: shifts)
+        let layout = stacksRows ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            if let open, let since = open.actualStart {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("clock.working", systemImage: "record.circle").font(.caption).foregroundStyle(Color.statusGood)
+                    Text(timerInterval: since...Date.distantFuture, countsDown: false)
+                        .font(.headline.monospacedDigit())
+                        .accessibilityIdentifier("clock.elapsed")
+                }
+                if !stacksRows { Spacer() }
+                Button {
+                    clock { ClockService.clockOut(context: context) }
+                } label: {
+                    Label("clock.out.button", systemImage: "figure.walk.departure")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.orange)
+                .accessibilityIdentifier("clock.out")
+            } else {
+                if let clockMessage {
+                    Text(clockMessage).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                }
+                if !stacksRows { Spacer() }
+                Button {
+                    clock { ClockService.clockIn(context: context) }
+                } label: {
+                    Label("clock.in.button", systemImage: "figure.walk.arrival")
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("clock.in")
+            }
+        }
+    }
+
+    private func clock(_ action: () -> ClockService.Outcome) {
+        let outcome = action()
+        clockMessage = ClockService.message(for: outcome, locale: locale)
+        ClockService.afterChange(outcome, context: context)
+    }
+
+    /// "25h / 28h" while a limit applies, so it is clear how much room is left this week.
+    private func weekHoursText(_ risk: WorkRisk, limitEnabled: Bool) -> String {
+        let worked = DurationFormatter.string(minutes: risk.minutes)
+        guard limitEnabled, risk.limitMinutes > 0 else { return worked }
+        return "\(worked) / \(DurationFormatter.string(minutes: risk.limitMinutes))"
+    }
+
+    private func weekLimitBar(_ risk: WorkRisk) -> some View {
+        let fraction = min(1, Double(risk.minutes) / Double(max(1, risk.limitMinutes)))
+        return VStack(alignment: .leading, spacing: 4) {
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.15))
+                    Capsule()
+                        .fill(riskColor(risk.level))
+                        .frame(width: max(risk.minutes > 0 ? 6 : 0, proxy.size.width * fraction))
+                }
+            }
+            .frame(height: 8)
+            Text(risk.level == .exceeded
+                 ? String(format: AppLocalization.string("summary.week.over", defaultValue: "%@ over the limit", locale: locale), DurationFormatter.string(minutes: risk.exceededMinutes))
+                 : String(format: AppLocalization.string("summary.week.left", defaultValue: "%@ left this week", locale: locale), DurationFormatter.string(minutes: risk.remainingMinutes)))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("summary.weekRisk"))
+        .accessibilityValue(Text(weekHoursText(risk, limitEnabled: true)))
+        .accessibilityIdentifier("summary.week.progress")
     }
 
     private func metric(_ key: String, _ value: String, color: Color = .primary) -> some View {
@@ -197,16 +335,15 @@ struct CalendarDashboardView: View {
         .accessibilityValue(isExceeded ? Text("calendar.limit.exceeded.accessibility") : Text(""))
     }
 
-    private func interval(for shift: Shift) -> ShiftInterval {
-        let relevant = breaks.filter { $0.shiftID == shift.id && !$0.isActual }
-        let minutes = relevant.reduce(0) { $0 + max(0, Int($1.end.timeIntervalSince($1.start) / 60)) }
-        let breakIntervals = relevant.map { BreakInterval(start: $0.start, end: $0.end) }
-        return ShiftInterval(id: shift.id, jobID: shift.jobID, start: shift.scheduledStart, end: shift.scheduledEnd, breakMinutes: minutes, breaks: breakIntervals, isCancelled: shift.status == .cancelled)
+    /// Work-limit intervals for the given shifts, grouping the breaks once per call.
+    private func workIntervals(for shifts: [Shift]) -> [ShiftInterval] {
+        let breaksByShift = ModelAdapters.breaksByShift(breaks)
+        return shifts.map { ModelAdapters.workInterval(for: $0, breaksByShift: breaksByShift) }
     }
 
     private func risk(containing date: Date) -> WorkRisk {
         let value = settings.first ?? UserSettings()
-        let intervals = activeShifts.map(interval(for:))
+        let intervals = workIntervals(for: activeShifts)
         if let vacationRisk = WorkLimitEngine.vacationRollingSevenDayRisk(
             containing: date,
             shifts: intervals,
@@ -226,7 +363,7 @@ struct CalendarDashboardView: View {
 
     private func weeklyRisk(containing date: Date) -> WorkRisk {
         let value = settings.first ?? UserSettings()
-        let intervals = activeShifts.map(interval(for:))
+        let intervals = workIntervals(for: activeShifts)
         if let vacationRisk = WorkLimitEngine.vacationRollingSevenDayRisk(
             containing: date,
             shifts: intervals,
@@ -256,12 +393,12 @@ struct CalendarDashboardView: View {
     }
 
     private func riskColor(_ level: RiskLevel) -> Color {
-        switch level { case .safe: .green; case .caution: .orange; case .warning: .orange; case .exceeded: .red }
+        switch level { case .safe: .statusGood; case .caution: .statusCaution; case .warning: .statusCaution; case .exceeded: .statusDanger }
     }
 
     private var workLimitBreaches: [WorkLimitBreach] {
         let value = settings.first ?? UserSettings()
-        let intervals = activeShifts.map(interval(for:))
+        let intervals = workIntervals(for: activeShifts)
         let standardBreaches = value.workLimitEnabled
             ? WorkLimitEngine.exceededIntervals(
                 overlapping: visibleRange,
@@ -285,7 +422,7 @@ struct CalendarDashboardView: View {
         case .year:
             return calendar.dateInterval(of: .year, for: selectedDate)!
         case .month:
-            return calendar.monthGridInterval(containing: selectedDate)
+            return workWeekCalendar.monthGridInterval(containing: selectedDate)
         case .week:
             return workWeekCalendar.dateInterval(of: .weekOfYear, for: selectedDate)!
         case .day:
@@ -317,7 +454,7 @@ struct CalendarDashboardView: View {
                     Spacer(minLength: 8)
                     Text(exceededAmountText(breach.exceededMinutes))
                         .fontWeight(.semibold)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.statusCaution)
                         .accessibilityIdentifier("calendar.limit.exceeded.amount")
                 }
                 .font(.caption)
@@ -369,19 +506,7 @@ struct CalendarDashboardView: View {
         return summaries.sorted { $0.interval.start < $1.interval.start }
     }
 
-    private var vacationLimits: [VacationLimitInterval] {
-        let calendar = Calendar.current
-        return vacationPeriods.compactMap { period in
-            let start = calendar.startOfDay(for: period.startDate)
-            let endDay = calendar.startOfDay(for: period.endDate)
-            guard let end = calendar.date(byAdding: .day, value: 1, to: endDay), end > start else { return nil }
-            return VacationLimitInterval(
-                id: period.id,
-                interval: DateInterval(start: start, end: end),
-                allowedMinutesPerSevenDays: period.allowedMinutesPerSevenDays
-            )
-        }
-    }
+    private var vacationLimits: [VacationLimitInterval] { ModelAdapters.vacationLimits(vacationPeriods) }
 
     private var workWeekCalendar: Calendar {
         var calendar = Calendar.current
@@ -426,7 +551,13 @@ struct CalendarDashboardView: View {
 struct MonthGridView: View {
     @Environment(\.locale) private var locale
     let month: Date
+    /// Same 1...7 (Sunday = 1) value as `UserSettings.weekStartDay`, so the grid rows
+    /// line up with the weekly hours summary and limit checks.
+    var weekStartDay: Int = 2
     let shifts: [Shift]
+    /// Used for the hours under each day, which follow the same rules as the weekly total
+    /// (actual times once confirmed, breaks deducted).
+    var breaks: [ShiftBreak] = []
     let jobs: [Job]
     let breaches: [WorkLimitBreach]
     @Binding var selectedDate: Date
@@ -434,11 +565,18 @@ struct MonthGridView: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
 
     var body: some View {
-        let calendar = Calendar.current
+        let calendar = Calendar.current.withFirstWeekday(weekStartDay)
         let monthStart = month.startOfMonth
         let gridStart = calendar.monthGridInterval(containing: month).start
+        let breaksByShift = ModelAdapters.breaksByShift(breaks)
         LazyVGrid(columns: columns, spacing: 6) {
-            ForEach(calendar.veryShortWeekdaySymbols, id: \.self) { Text($0).font(.caption2).foregroundStyle(.secondary) }
+            // Very short symbols repeat in some languages (English "S", "T"), and the lazy grid
+            // flattens both ForEach blocks into one ID space, so header IDs must not be bare 0...6.
+            let weekdayHeaders = calendar.orderedVeryShortWeekdaySymbols(locale: locale)
+                .enumerated().map { (id: "weekday.\($0.offset)", symbol: $0.element) }
+            ForEach(weekdayHeaders, id: \.id) { header in
+                Text(header.symbol).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            }
             ForEach(0..<42, id: \.self) { index in
                 let date = calendar.date(byAdding: .day, value: index, to: gridStart)!
                 let dayShifts = shifts.filter { calendar.isDate($0.scheduledStart, inSameDayAs: date) }
@@ -449,17 +587,21 @@ struct MonthGridView: View {
                 Button { selectedDate = date; onSelect(date) } label: {
                     VStack(spacing: 3) {
                         Text("\(calendar.component(.day, from: date))").font(.subheadline.bold())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
                         HStack(spacing: 2) {
                             ForEach(dayShifts.prefix(3)) { shift in Circle().fill(Color(hex: jobs.first { $0.id == shift.jobID }?.colorHex ?? "999999")).frame(width: 6, height: 6) }
                         }
-                        Text(dayShifts.isEmpty ? " " : DurationFormatter.string(minutes: dayShifts.reduce(0) { $0 + Int($1.scheduledEnd.timeIntervalSince($1.scheduledStart) / 60) }))
-                            .font(.system(size: 8)).lineLimit(1)
+                        Text(dayShifts.isEmpty ? " " : DurationFormatter.string(minutes: dayShifts.reduce(0) { $0 + ModelAdapters.workInterval(for: $1, breaksByShift: breaksByShift).effectiveMinutes }))
+                            .font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
                         Text(preferredBreach.map { exceededAmountText($0.exceededMinutes) } ?? " ")
-                            .font(.system(size: 8, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Color.orange.opacity(0.9))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.statusCaution)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                     }
-                    .opacity(isCurrentMonth ? 1 : 0.45)
+                    // Days of the next/previous month are dimmed, but kept above 4.5:1 contrast.
+                    .opacity(isCurrentMonth ? 1 : 0.6)
                     .frame(maxWidth: .infinity, minHeight: 62)
                     .contentShape(Rectangle())
                     .background {
@@ -476,8 +618,14 @@ struct MonthGridView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(accessibilityLabel(for: date, shiftCount: dayShifts.count, breach: preferredBreach, isExceeded: isExceeded))
                 .accessibilityIdentifier("calendar.day.\(date.formatted(.iso8601.year().month().day()))")
+                .accessibilityShowsLargeContentViewer {
+                    Text("\(calendar.component(.day, from: date))")
+                }
             }
         }
+        // Seven columns can't grow with the largest text sizes: cap the grid and let a long press
+        // show the day in the large content viewer. VoiceOver reads the full label either way.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private func exceededAmountText(_ minutes: Int) -> String {
@@ -510,10 +658,12 @@ struct YearHeatView: View {
     let columns = Array(repeating: GridItem(.flexible()), count: 3)
 
     var body: some View {
+        let breaksByShift = ModelAdapters.breaksByShift(breaks)
         LazyVGrid(columns: columns) {
             ForEach(1...12, id: \.self) { month in
                 let date = Calendar.current.date(from: DateComponents(year: Calendar.current.component(.year, from: year), month: month, day: 1))!
-                let minutes = shifts.filter { Calendar.current.isDate($0.scheduledStart, equalTo: date, toGranularity: .month) }.reduce(0) { $0 + Int($1.scheduledEnd.timeIntervalSince($1.scheduledStart) / 60) }
+                let minutes = shifts.filter { Calendar.current.isDate($0.scheduledStart, equalTo: date, toGranularity: .month) }
+                    .reduce(0) { $0 + ModelAdapters.workInterval(for: $1, breaksByShift: breaksByShift).effectiveMinutes }
                 let monthInterval = Calendar.current.dateInterval(of: .month, for: date)!
                 let isExceeded = breaches.contains { $0.overlaps(monthInterval) }
                 Button { selectedDate = date; display = .month } label: {
@@ -533,7 +683,24 @@ struct YearHeatView: View {
     }
 }
 
-private extension Calendar {
+extension Calendar {
+    /// A copy whose weeks start on `weekday` (1 = Sunday ... 7 = Saturday); out-of-range values are clamped.
+    func withFirstWeekday(_ weekday: Int) -> Calendar {
+        var calendar = self
+        calendar.firstWeekday = Swift.min(7, Swift.max(1, weekday))
+        return calendar
+    }
+
+    /// Weekday header labels in the app language, starting from `firstWeekday`.
+    func orderedVeryShortWeekdaySymbols(locale: Locale) -> [String] {
+        var calendar = self
+        calendar.locale = locale
+        let symbols = calendar.veryShortWeekdaySymbols
+        guard !symbols.isEmpty else { return [] }
+        let first = Swift.min(Swift.max(firstWeekday, 1), symbols.count) - 1
+        return Array(symbols[first...] + symbols[..<first])
+    }
+
     func monthGridInterval(containing month: Date) -> DateInterval {
         let monthStart = dateInterval(of: .month, for: month)?.start ?? startOfDay(for: month)
         let leading = (component(.weekday, from: monthStart) - firstWeekday + 7) % 7
@@ -573,6 +740,8 @@ struct DayDetailView: View {
     @Query private var settings: [UserSettings]
     @Query private var vacationPeriods: [VacationPeriod]
     let date: Date
+    /// Shown as the right-hand column of the wide calendar instead of in its own sheet.
+    var embedded = false
     @State private var showingNewShift = false
     @State private var editingShift: Shift?
 
@@ -595,45 +764,24 @@ struct DayDetailView: View {
     }
 
     private var estimatedTotal: Decimal {
-        dayShifts.filter { $0.status != .cancelled }.reduce(Decimal.zero) { total, shift in
-            guard let job = jobs.first(where: { $0.id == shift.jobID }) else { return total }
-            let result = try? CalculationEngine.calculate(
-                start: shift.scheduledStart,
-                end: shift.scheduledEnd,
-                breaks: ModelAdapters.breaks(for: shift.id, actual: false, all: breaks),
-                hourlyRate: ModelAdapters.wageRate(for: shift.jobID, on: shift.scheduledStart, rates: rates),
-                premiums: ModelAdapters.premiumSpecs(for: shift.jobID, on: shift.scheduledStart, rules: premiumRules),
-                transport: shift.transportAmount,
-                bonus: shift.bonusAmount,
-                deduction: shift.deductionAmount,
-                roundingInterval: job.roundingIntervalMinutes,
-                roundingDirection: job.roundingDirection,
-                wageRoundingUnit: job.wageRoundingUnit,
-                currencyFractionDigits: CurrencyFormatter.fractionDigits(
-                    code: settings.first?.currencyCode ?? AppConfiguration.defaultCurrencyCode,
-                    locale: locale
-                )
-            )
-            return total + (result?.total ?? 0)
-        }
+        guard let day = Calendar.current.dateInterval(of: .day, for: date) else { return 0 }
+        let currencyCode = settings.first?.currencyCode ?? AppConfiguration.defaultCurrencyCode
+        let data = WageBatch.Data(
+            jobs: jobs, shifts: allShifts, breaks: breaks, rates: rates, premiumRules: premiumRules,
+            weekStartDay: settings.first?.weekStartDay ?? 2,
+            currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale),
+            locale: locale
+        )
+        return WageBatch.calculate(data, interval: day, source: .scheduled)
+            .reduce(Decimal.zero) { $0 + $1.1.total }
     }
 
     private var exceededPeriodSummary: ExceededPeriodSummary? {
         let value = settings.first ?? UserSettings()
+        let breaksByShift = ModelAdapters.breaksByShift(breaks)
         let intervals = allShifts
             .filter { !$0.isDeleted && $0.status != .cancelled }
-            .map { shift in
-                let scheduledBreaks = breaks.filter { $0.shiftID == shift.id && !$0.isActual }
-                return ShiftInterval(
-                    id: shift.id,
-                    jobID: shift.jobID,
-                    start: shift.scheduledStart,
-                    end: shift.scheduledEnd,
-                    breakMinutes: scheduledBreaks.reduce(0) { $0 + max(0, Int($1.end.timeIntervalSince($1.start) / 60)) },
-                    breaks: scheduledBreaks.map { BreakInterval(start: $0.start, end: $0.end) },
-                    isCancelled: false
-                )
-            }
+            .map { ModelAdapters.workInterval(for: $0, breaksByShift: breaksByShift) }
         guard let day = Calendar.current.dateInterval(of: .day, for: date) else { return nil }
         let standardBreaches = value.workLimitEnabled
             ? WorkLimitEngine.exceededIntervals(
@@ -660,7 +808,19 @@ struct DayDetailView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        if embedded {
+            content
+        } else {
+            NavigationStack {
+                content
+                    .navigationTitle("calendar.day.detail.title")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { SheetCloseButton { dismiss() } } }
+            }
+        }
+    }
+
+    private var content: some View {
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
@@ -682,7 +842,7 @@ struct DayDetailView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Label(LocalizedStringKey(limitTitleKey(period.kind)), systemImage: "clock.badge.exclamationmark")
                                 .font(.headline)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Color.statusCaution)
                                 .accessibilityIdentifier("calendar.week.limit.detail")
                             Text(PeriodHeadingFormatter.range(period.interval, locale: locale, calendar: workWeekCalendar))
                                 .font(.subheadline)
@@ -694,7 +854,7 @@ struct DayDetailView: View {
                                     minutes: period.workedMinutes,
                                     identifier: "calendar.week.limit.worked"
                                 )
-                                weekMetric("calendar.limit.week.exceeded", minutes: period.exceededMinutes, identifier: "calendar.week.limit.exceeded", color: .orange)
+                                weekMetric("calendar.limit.week.exceeded", minutes: period.exceededMinutes, identifier: "calendar.week.limit.exceeded", color: .statusCaution)
                             }
                         }
                         .padding(.vertical, 4)
@@ -721,12 +881,8 @@ struct DayDetailView: View {
                     .accessibilityIdentifier("calendar.day.add")
                 }
             }
-            .navigationTitle("calendar.day.detail.title")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { SheetCloseButton { dismiss() } } }
             .sheet(isPresented: $showingNewShift) { ShiftEditorView(initialDate: date) }
             .sheet(item: $editingShift) { ShiftEditorView(shift: $0) }
-        }
     }
 
     private func weekMetric(_ key: String, minutes: Int, identifier: String, color: Color = .primary) -> some View {

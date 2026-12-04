@@ -56,7 +56,7 @@ private struct VacationPeriodRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "sun.max")
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.statusCaution)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 4) {
                 Text(period.name.isEmpty ? String(localized: "vacation.defaultName") : period.name)

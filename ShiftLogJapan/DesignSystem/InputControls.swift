@@ -177,6 +177,7 @@ struct DateTimeField: View {
     var range: ClosedRange<Date>?
     var showsDate: Bool
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isExpanded = false
 
     init(_ title: LocalizedStringKey, selection: Binding<Date>, in range: ClosedRange<Date>? = nil, showsDate: Bool = true) {
@@ -192,14 +193,20 @@ struct DateTimeField: View {
     private var clockText: String { TimeInputFormatting.clock(hour: hour, minute: minute) }
 
     var body: some View {
+        // At accessibility text sizes the title, date and time don't fit on one row: stack them.
+        let row = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            row {
                 Text(title)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if showsDate {
                     DatePicker(selection: dateBinding, in: dateRange, displayedComponents: .date) { Text(title) }
                         .labelsHidden()
                         .fixedSize()
+                        // The compact date button can't wrap; past this size it is wider than the screen.
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 }
                 Button {
                     withAnimation(.snappy) { isExpanded.toggle() }
@@ -402,6 +409,11 @@ struct MoneyField: View {
         try? WageInputParser.parseAmount(text, currencyCode: currencyCode, decimalSeparator: Locale.current.decimalSeparator ?? ".")
     }
 
+    /// Japanese writes yen after the number ("1,200円").
+    private var symbolIsSuffix: Bool {
+        CurrencyCatalog.validated(currencyCode) == "JPY" && CurrencyCatalog.prefersYenSuffix(locale)
+    }
+
     private var showsError: Bool {
         isFocused && !text.trimmingCharacters(in: .whitespaces).isEmpty && (parseResult == nil || (parseResult ?? 0) > maximum)
     }
@@ -410,7 +422,9 @@ struct MoneyField: View {
         VStack(alignment: .leading, spacing: 4) {
             LabeledContent {
                 HStack(spacing: 4) {
-                    Text(CurrencyCatalog.symbol(for: currencyCode, locale: locale)).foregroundStyle(.secondary)
+                    if !symbolIsSuffix {
+                        Text(CurrencyCatalog.symbol(for: currencyCode, locale: locale)).foregroundStyle(.secondary)
+                    }
                     TextField(text: $text, prompt: Text(verbatim: "0")) { Text(title) }
                         .keyboardType(CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale) > 0 ? .decimalPad : .numberPad)
                         .multilineTextAlignment(.trailing)
@@ -418,6 +432,9 @@ struct MoneyField: View {
                         .focused($isFocused)
                         .frame(minWidth: 60, maxWidth: 160)
                         .accessibilityIdentifier(accessibilityID ?? "money.field")
+                    if symbolIsSuffix {
+                        Text(CurrencyCatalog.symbol(for: currencyCode, locale: locale)).foregroundStyle(.secondary)
+                    }
                 }
             } label: {
                 Text(title)

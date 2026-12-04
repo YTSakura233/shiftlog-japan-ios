@@ -2,7 +2,8 @@ import SwiftUI
 import WidgetKit
 
 private enum ShiftLogWidgetConstants {
-    static let appGroupIdentifier = "group.com.example.shiftlogjapan"
+    /// Must match `AppConfiguration.appGroupIdentifier`; nil means the widget shows "can't sync".
+    static let appGroupIdentifier: String? = "group.io.github.ytsakura233.qinji"
     static let storageKey = "shiftlog.widget.snapshot.v1"
     static let kind = "ShiftLogSummaryWidget"
 }
@@ -15,10 +16,27 @@ private struct WidgetShift: Codable, Equatable {
     let effectiveMinutes: Int
 }
 
+private struct WidgetWeekTotal: Codable, Equatable {
+    let start: Date
+    let end: Date
+    let minutes: Int
+    let shiftCount: Int
+}
+
+private struct WidgetDayTotal: Codable, Equatable {
+    let start: Date
+    let end: Date
+    let minutes: Int
+}
+
 private struct WidgetSnapshot: Codable, Equatable {
     let generatedAt: Date
     let localeCode: String
     let scheduledShifts: [WidgetShift]
+    /// Precomputed by the app with the user's week start day; absent in older snapshots.
+    let weeklyTotals: [WidgetWeekTotal]?
+    /// Days inside a vacation period, where the app shows rolling seven-day hours instead.
+    let vacationDays: [WidgetDayTotal]?
 }
 
 private struct ShiftLogEntry: TimelineEntry {
@@ -27,6 +45,9 @@ private struct ShiftLogEntry: TimelineEntry {
     let nextShift: WidgetShift?
     let weeklyMinutes: Int
     let weeklyShiftCount: Int
+    /// The hours are the rolling seven days of a vacation period, not the calendar week.
+    var isVacationWindow = false
+    var sync: WidgetSync = .ready
 
     static let placeholder = ShiftLogEntry(
         date: Date(),
@@ -41,6 +62,16 @@ private struct ShiftLogEntry: TimelineEntry {
         weeklyMinutes: 960,
         weeklyShiftCount: 4
     )
+}
+
+/// Whether the widget has the app's data. Without it the widget says so instead of showing
+/// "No shift / 0h", which looked like the app's data was missing.
+private enum WidgetSync {
+    case ready
+    /// The app hasn't written a snapshot yet (fresh install): opening the app fixes it.
+    case notSynced
+    /// No App Group in this build, so the widget can never read the app's data.
+    case unavailable
 }
 
 private struct ShiftLogProvider: TimelineProvider {
@@ -69,22 +100,37 @@ private struct ShiftLogProvider: TimelineProvider {
         let snapshot = snapshot ?? loadSnapshot()
         let shifts = snapshot?.scheduledShifts ?? []
         let next = shifts.first { $0.end > date }
-        let week = Calendar.current.dateInterval(of: .weekOfYear, for: date)
-        let weekly = shifts.filter { shift in
-            guard let week else { return false }
-            return shift.start < week.end && shift.end > week.start
+        let weeklyMinutes: Int
+        let weeklyShiftCount: Int
+        if let total = snapshot?.weeklyTotals?.first(where: { $0.start <= date && date < $0.end }) {
+            weeklyMinutes = total.minutes
+            weeklyShiftCount = total.shiftCount
+        } else {
+            // Fallback for snapshots written before weekly totals existed.
+            let week = Calendar.current.dateInterval(of: .weekOfYear, for: date)
+            let weekly = shifts.filter { shift in
+                guard let week else { return false }
+                return shift.start < week.end && shift.end > week.start
+            }
+            weeklyMinutes = weekly.reduce(0) { $0 + $1.effectiveMinutes }
+            weeklyShiftCount = weekly.count
         }
+        let vacationDay = snapshot?.vacationDays?.first { $0.start <= date && date < $0.end }
         return ShiftLogEntry(
             date: date,
-            localeCode: snapshot?.localeCode ?? "en",
+            // Without a snapshot the app language is unknown: follow the phone's language.
+            localeCode: snapshot?.localeCode ?? Locale.preferredLanguages.first ?? "en",
             nextShift: next,
-            weeklyMinutes: weekly.reduce(0) { $0 + $1.effectiveMinutes },
-            weeklyShiftCount: weekly.count
+            weeklyMinutes: vacationDay?.minutes ?? weeklyMinutes,
+            weeklyShiftCount: weeklyShiftCount,
+            isVacationWindow: vacationDay != nil,
+            sync: snapshot != nil ? .ready : (ShiftLogWidgetConstants.appGroupIdentifier == nil ? .unavailable : .notSynced)
         )
     }
 
     private func loadSnapshot() -> WidgetSnapshot? {
-        guard let defaults = UserDefaults(suiteName: ShiftLogWidgetConstants.appGroupIdentifier),
+        guard let group = ShiftLogWidgetConstants.appGroupIdentifier,
+              let defaults = UserDefaults(suiteName: group),
               let data = defaults.data(forKey: ShiftLogWidgetConstants.storageKey) else { return nil }
         return try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
     }
@@ -104,8 +150,13 @@ private struct WidgetCopy {
     var nextShift: String { value(zhHans: "下一班", zhHant: "下一班", ja: "次のシフト", en: "Next shift") }
     var noShift: String { value(zhHans: "暂无安排", zhHant: "暫無安排", ja: "予定なし", en: "No shift") }
     var thisWeek: String { value(zhHans: "本周", zhHant: "本週", ja: "今週", en: "This week") }
+    var vacationWindow: String { value(zhHans: "休假·近7天", zhHant: "休假·近7天", ja: "長期休暇・7日間", en: "Vacation · 7 days") }
     var shifts: String { value(zhHans: "个班次", zhHant: "個班次", ja: "件", en: "shifts") }
     var openApp: String { value(zhHans: "打开 App 添加班次", zhHant: "打開 App 新增班次", ja: "Appでシフトを追加", en: "Add a shift in the app") }
+    var notSynced: String { value(zhHans: "尚未同步", zhHant: "尚未同步", ja: "未同期", en: "Not synced") }
+    var openToSync: String { value(zhHans: "打开勤记即可同步", zhHant: "打開勤記即可同步", ja: "勤記を開くと同期します", en: "Open the app to sync") }
+    var unavailable: String { value(zhHans: "暂时无法同步", zhHant: "暫時無法同步", ja: "同期できません", en: "Can't sync yet") }
+    var unavailableDetail: String { value(zhHans: "此测试版未开启小组件数据共享", zhHant: "此測試版未開啟小工具資料共享", ja: "このテスト版はウィジェットとのデータ共有がオフです", en: "Data sharing with widgets is off in this test build") }
 
     private func value(zhHans: String, zhHant: String, ja: String, en: String) -> String {
         switch language {
@@ -122,6 +173,26 @@ private struct ShiftLogWidgetView: View {
     let entry: ShiftLogEntry
 
     private var copy: WidgetCopy { WidgetCopy(localeCode: entry.localeCode) }
+
+    /// Title and hint when there's no next shift to show.
+    private var emptyTitle: String {
+        switch entry.sync {
+        case .ready: copy.noShift
+        case .notSynced: copy.notSynced
+        case .unavailable: copy.unavailable
+        }
+    }
+
+    private var emptyDetail: String {
+        switch entry.sync {
+        case .ready: copy.openApp
+        case .notSynced: copy.openToSync
+        case .unavailable: copy.unavailableDetail
+        }
+    }
+
+    /// Hours aren't known without the app's data: show a dash rather than "0h".
+    private var weeklyHoursText: String { entry.sync == .ready ? duration(entry.weeklyMinutes) : "—" }
 
     var body: some View {
         Group {
@@ -152,7 +223,7 @@ private struct ShiftLogWidgetView: View {
             if let shift = entry.nextShift {
                 Text("\(shift.jobName) \(shift.start, style: .time)")
             } else {
-                Text(copy.noShift)
+                Text(emptyTitle)
             }
         } icon: {
             Image(systemName: "calendar.badge.clock")
@@ -178,7 +249,7 @@ private struct ShiftLogWidgetView: View {
                 Text(shift.jobName).font(.headline).lineLimit(1).privacySensitive()
                 Text(shift.start...shift.end).font(.caption2).privacySensitive()
             } else {
-                Text(copy.noShift).font(.headline)
+                Text(emptyTitle).font(.headline)
             }
         }
     }
@@ -196,11 +267,11 @@ private struct ShiftLogWidgetView: View {
                     .privacySensitive()
                 Text(shift.start...shift.end).font(.caption2).foregroundStyle(.secondary).privacySensitive()
             } else {
-                Text(copy.noShift).font(.title3.bold())
-                Text(copy.openApp).font(.caption).foregroundStyle(.secondary)
+                Text(emptyTitle).font(.title3.bold()).minimumScaleFactor(0.8)
+                Text(emptyDetail).font(.caption).foregroundStyle(.secondary).lineLimit(3)
             }
             Spacer(minLength: 0)
-            Text("\(copy.thisWeek) · \(duration(entry.weeklyMinutes))")
+            Text("\(entry.isVacationWindow ? copy.vacationWindow : copy.thisWeek) · \(weeklyHoursText)")
                 .font(.caption.weight(.medium))
                 .privacySensitive()
         }
@@ -219,8 +290,8 @@ private struct ShiftLogWidgetView: View {
                         .foregroundStyle(.secondary)
                     Text(shift.start...shift.end).font(.headline).privacySensitive()
                 } else {
-                    Text(copy.noShift).font(.title3.bold())
-                    Text(copy.openApp).font(.caption).foregroundStyle(.secondary)
+                    Text(emptyTitle).font(.title3.bold()).minimumScaleFactor(0.8)
+                    Text(emptyDetail).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -228,12 +299,14 @@ private struct ShiftLogWidgetView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 7) {
-                Text(copy.thisWeek).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Text(duration(entry.weeklyMinutes)).font(.title2.bold().monospacedDigit()).privacySensitive()
-                Text("\(entry.weeklyShiftCount) \(copy.shifts)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .privacySensitive()
+                Text(entry.isVacationWindow ? copy.vacationWindow : copy.thisWeek).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(weeklyHoursText).font(.title2.bold().monospacedDigit()).privacySensitive()
+                if entry.sync == .ready {
+                    Text("\(entry.weeklyShiftCount) \(copy.shifts)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .privacySensitive()
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -263,6 +336,8 @@ struct ShiftLogSummaryWidget: Widget {
 struct ShiftLogWidgets: WidgetBundle {
     var body: some Widget {
         ShiftLogSummaryWidget()
+        ShiftLiveActivity()
+        ClockControl()
     }
 }
 

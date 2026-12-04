@@ -13,6 +13,8 @@ struct OnboardingView: View {
     @State private var jobName = ""
     @State private var hourlyText = "1,200"
     @State private var issues: [FormIssue] = []
+    @State private var importingBackup = false
+    @State private var restoreError: String?
     @FocusState private var wageFieldFocused: Bool
 
     init(existingSettings: UserSettings?) {
@@ -23,7 +25,7 @@ struct OnboardingView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 24) {
-                ProgressView(value: Double(step + 1), total: 4).padding(.horizontal)
+                ProgressView(value: Double(step + 1), total: 4).padding(.horizontal, 40)
                 ScrollView {
                     Group {
                         switch step {
@@ -34,17 +36,42 @@ struct OnboardingView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    // Side padding sits inside the scroll view so controls that draw slightly past
+                    // their frame (switches) aren't clipped at the scroll view's edge, which showed
+                    // on narrow screens such as the iPhone Duo outer display.
+                    .padding(.horizontal, 24)
                 }
-                .scrollIndicators(.hidden)
+                // On short screens a step can need scrolling; flash the indicator so that's visible.
+                .scrollIndicatorsFlash(onAppear: true)
+                .scrollIndicatorsFlash(trigger: step)
                 Spacer()
                 Button(step == 3 ? "onboarding.finish" : "common.continue") {
                     if step < 3 { step += 1 } else { finish() }
                 }
                 .accessibilityIdentifier("onboarding.continue")
                 .buttonStyle(.borderedProminent).controlSize(.large)
+                if step == 0 {
+                    // New phone or reinstall: start from an exported backup instead of the questions.
+                    Button { importingBackup = true } label: {
+                        Label("onboarding.restore", systemImage: "square.and.arrow.down")
+                            .multilineTextAlignment(.center)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityHint(Text("onboarding.restore.hint"))
+                    .accessibilityIdentifier("onboarding.restore")
+                }
             }
-            .padding(24).navigationTitle("app.name").navigationBarTitleDisplayMode(.inline)
+            .padding(.vertical, 24).navigationTitle("app.name").navigationBarTitleDisplayMode(.inline)
             .numericKeyboardDoneButton { wageFieldFocused = false; formatWageIfValid() }
+            .fileImporter(isPresented: $importingBackup, allowedContentTypes: [.json]) { result in
+                restoreBackup(result)
+            }
+            .alert("onboarding.restore.failed", isPresented: Binding(get: { restoreError != nil }, set: { if !$0 { restoreError = nil } })) {
+                Button("common.ok") { restoreError = nil }
+            } message: {
+                Text(restoreError ?? "")
+            }
         }
         .environment(\.locale, selectedLocale)
     }
@@ -183,6 +210,21 @@ struct OnboardingView: View {
                 "save.failed",
                 message: String(format: String(localized: "error.save.failed", locale: selectedLocale), error.localizedDescription)
             )]
+        }
+    }
+
+    /// Restores an exported backup. On success the restored settings are marked as set up, so the
+    /// root view switches straight to the main screens with the backup's own language.
+    private func restoreBackup(_ result: Result<URL, Error>) {
+        do {
+            let url = try result.get()
+            guard url.startAccessingSecurityScopedResource() else { throw CocoaError(.fileReadNoPermission) }
+            defer { url.stopAccessingSecurityScopedResource() }
+            let payload = try BackupService.decode(Data(contentsOf: url))
+            try BackupRestoreService.restore(payload, into: context, completingOnboarding: true, fallbackLocaleCode: localeCode)
+            NotificationRescheduler.replaceAll(from: context)
+        } catch {
+            restoreError = BackupRestoreService.message(for: error, locale: selectedLocale)
         }
     }
 

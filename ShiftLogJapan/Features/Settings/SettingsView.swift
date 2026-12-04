@@ -50,6 +50,13 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section("settings.rules") {
+                    Picker("settings.region", selection: regionBinding) {
+                        ForEach(AppRegion.allCases) { region in
+                            Text(verbatim: region.localizedName(locale: locale)).tag(region)
+                        }
+                    }
+                    .accessibilityIdentifier("settings.region")
+                    Text("settings.region.note").font(.caption).foregroundStyle(.secondary)
                     // Drives the calendar rows, the weekly hours on the home screen and widget,
                     // the earnings "week" range and the weekly limit check.
                     Picker("settings.weekStart", selection: binding(\.weekStartDay, default: 2)) {
@@ -68,7 +75,7 @@ struct SettingsView: View {
                             .accessibilityIdentifier("settings.warning")
                         Toggle("settings.rolling", isOn: binding(\.rollingSevenDayCheckEnabled, default: true))
                     }
-                    Text("disclaimer.full").font(.caption).foregroundStyle(.secondary)
+                    Text((settings?.region ?? .japan).text("disclaimer.full")).font(.caption).foregroundStyle(.secondary)
                 }
                 Section("settings.display") {
                     Picker("settings.language", selection: languageBinding) {
@@ -183,6 +190,25 @@ struct SettingsView: View {
     private func refreshPermissions() async {
         notificationPermission = await PermissionState.notifications()
         calendarPermission = PermissionState.calendar()
+    }
+
+    /// The region decides holidays, statutory premiums, minimum wages, thresholds and deduction
+    /// names; stored records stay as they are. The currency follows when it was still the previous
+    /// region's default (no amounts are converted).
+    private var regionBinding: Binding<AppRegion> {
+        Binding(
+            get: { settings?.region ?? .japan },
+            set: { region in
+                guard let settings, settings.region != region else { return }
+                let previous = settings.region
+                settings.region = region
+                if CurrencyCatalog.validated(settings.currencyCode) == previous.defaultCurrencyCode {
+                    settings.currencyCode = region.defaultCurrencyCode
+                }
+                settings.updatedAt = Date()
+                _ = context.saveReportingFailure(locale: locale, rollbackOnFailure: true)
+            }
+        )
     }
 
     /// Changing the language also re-schedules pending notifications, whose text is fixed when

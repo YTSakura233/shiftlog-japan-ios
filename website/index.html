@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f4f3ee">
-  <meta name="description" content="勤记：为在日留学生和外国劳动者设计的本地优先班次、工时与多币种工资管理 App。">
-  <meta property="og:title" content="勤记 · 在日排班与收入记录">
+  <meta name="description" content="勤记：为留学生、兼职和排班工作者设计的本地优先班次、工时与多币种工资管理 App，支持日本和中国大陆的节假日与工资规则。">
+  <meta property="og:title" content="勤记 · 排班、工时与收入记录">
   <meta property="og:description" content="多份工作，一本清楚的账。班次、工资和每周工时，安心放在一个地方。">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://ytsakura233.github.io/shiftlog-japan-ios/">
   <meta property="og:image" content="https://ytsakura233.github.io/shiftlog-japan-ios/assets/app-icon.png">
-  <title>勤记 · 在日排班与收入记录</title>
+  <title>勤记 · 排班、工时与收入记录</title>
   <link rel="icon" href="assets/app-icon.png">
   <link rel="apple-touch-icon" href="assets/app-icon.png">
   <link rel="stylesheet" href="styles.css">
@@ -54,9 +54,9 @@
       <div class="hero-glow hero-glow-two"></div>
       <div class="shell hero-grid">
         <div class="hero-copy reveal">
-          <div class="eyebrow"><span class="live-dot"></span><span data-i18n="eyebrow">为在日本工作的你而做</span></div>
+          <div class="eyebrow"><span class="live-dot"></span><span data-i18n="eyebrow">为在日本和中国大陆工作的你而做</span></div>
           <h1 data-i18n="heroTitle">多份工作，<br>一本清楚的账。</h1>
-          <p class="hero-lead" data-i18n="heroLead">把班次、工资和每周工时，安心放在一个地方。专为在日留学生与外国劳动者设计。</p>
+          <p class="hero-lead" data-i18n="heroLead">把班次、工资和每周工时，安心放在一个地方。为留学生、兼职和排班工作者设计，支持日本和中国大陆的节假日与工资规则。</p>
           <div class="hero-actions">
             <a class="button button-primary" href="#download">
               <span class="button-icon" aria-hidden="true">
@@ -105,7 +105,7 @@
       <div class="shell manifesto-grid">
         <p class="section-kicker" data-i18n="manifestoKicker">为什么做它</p>
         <div>
-          <h2 id="manifesto-title" data-i18n="manifestoTitle">在异国生活已经够复杂。<br>工作记录不该也是。</h2>
+          <h2 id="manifesto-title" data-i18n="manifestoTitle">生活已经够复杂。<br>工作记录不该也是。</h2>
           <p data-i18n="manifestoBody">一份在餐厅，一份在便利店；计划班次、实际工时、深夜加薪、交通费和到账金额常常散落各处。勤记把这些信息放回你自己手里，用熟悉的语言，清楚地呈现。</p>
         </div>
       </div>
@@ -179,6 +179,50 @@
               <div class="doc doc-two"><span>雇用契約</span><i></i><i></i><i></i></div>
               <div class="lock-mark">⌁</div>
             </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="updates section" id="regions" aria-labelledby="regions-title">
+      <div class="shell">
+        <div class="section-heading reveal">
+          <div>
+            <p class="section-kicker" data-i18n="regionsKicker">Ver. 27.1.0 新增</p>
+            <h2 id="regions-title" data-i18n="regionsTitle">现在也支持<br>中国大陆。</h2>
+          </div>
+          <p data-i18n="regionsIntro">在日本之外，勤记加入了中国大陆的节假日、加班工资和最低工资规则，面向排班和兼职工作者，也面向来华留学生。规则资料随 App 打包，同样离线运行。</p>
+        </div>
+        <div class="update-grid">
+          <article class="update-card reveal">
+            <span class="update-icon" aria-hidden="true">⌖</span>
+            <h3 data-i18n="r1Title">选择工作地区</h3>
+            <p data-i18n="r1Body">在初始设置或“我的 › 工时规则 › 工作地区”中选择日本或中国大陆。节假日、加班工资、最低工资、年收入门槛和扣款项目随之切换，已有记录和金额不会被修改或换算。</p>
+          </article>
+          <article class="update-card reveal">
+            <span class="update-icon" aria-hidden="true">休</span>
+            <h3 data-i18n="r2Title">节假日与调休</h3>
+            <p data-i18n="r2Body">法定节假日在设备上计算，并内置国务院办公厅公布的 2024–2027 年放假调休安排，日历上直接标出“休”和“班”。</p>
+          </article>
+          <article class="update-card reveal">
+            <span class="update-icon" aria-hidden="true">%</span>
+            <h3 data-i18n="r3Title">法定加班工资</h3>
+            <p data-i18n="r3Body">开启后按劳动法第四十四条估算：每天超过 8 小时或每周超过 40 小时的部分按 150%，休息日 200%，法定节假日 300%。休息日可以按国家作息。</p>
+          </article>
+          <article class="update-card reveal">
+            <span class="update-icon" aria-hidden="true">¥</span>
+            <h3 data-i18n="r4Title">各省最低工资</h3>
+            <p data-i18n="r4Body">收录人社部公布的 31 个省级地区及深圳的最低工资标准（截至 2026 年 10 月 1 日），按你选择的档位提示时薪是否低于小时最低工资。</p>
+          </article>
+          <article class="update-card reveal">
+            <span class="update-icon" aria-hidden="true">税</span>
+            <h3 data-i18n="r5Title">个税门槛与工资单</h3>
+            <p data-i18n="r5Body">对照 6 万元基本减除费用，以及年收入超过 12 万元时可能需要办理的年度汇算；记录工资时可分项填写个税、社保和住房公积金，也能识别中文工资单。</p>
+          </article>
+          <article class="update-card reveal">
+            <span class="update-icon" aria-hidden="true">8h</span>
+            <h3 data-i18n="r6Title">学生与兼职的工时上限</h3>
+            <p data-i18n="r6Body">按用途给出每周上限默认值：非全日制 24 小时，在校学生和来华留学生 8 小时。你可以随时按自己的情况修改。</p>
           </article>
         </div>
       </div>
@@ -279,6 +323,14 @@
             <span data-i18n="screen6">年收入门槛</span>
             <img src="assets/06-income-wall-zh.png" alt="勤记年收入与扶养门槛" loading="lazy" width="1206" height="2622">
           </button>
+          <button class="screenshot-card" type="button" data-image="assets/07-china-calendar-zh.png" data-alt="中国大陆节假日与调休">
+            <span data-i18n="screen7">中国大陆节假日与调休</span>
+            <img src="assets/07-china-calendar-zh.png" alt="勤记中国大陆日历，标出休与班" loading="lazy" width="1206" height="2622">
+          </button>
+          <button class="screenshot-card" type="button" data-image="assets/08-china-minimum-wage-zh.png" data-alt="省份与最低工资档位">
+            <span data-i18n="screen8">省份与最低工资档位</span>
+            <img src="assets/08-china-minimum-wage-zh.png" alt="勤记工作设置中的省份与最低工资档位" loading="lazy" width="1206" height="2622">
+          </button>
         </div>
         <p class="drag-hint" data-i18n="dragHint">横向滑动查看更多 · 点击放大</p>
       </div>
@@ -313,7 +365,7 @@
                 <path fill="currentColor" d="M38.4 25.5c0-5.4 4.4-8 4.6-8.1-2.5-3.7-6.5-4.2-7.9-4.3-3.4-.3-6.6 2-8.3 2-1.8 0-4.5-2-7.4-1.9-3.8.1-7.4 2.2-9.4 5.5-4 7-.9 17.4 2.9 23.1 1.9 2.8 4.2 5.9 7.2 5.8 2.9-.1 4-1.9 7.5-1.9 3.5 0 4.5 1.9 7.6 1.8 3.1-.1 5.1-2.8 7-5.6 2.2-3.2 3.1-6.3 3.1-6.5-.1 0-6.9-2.7-6.9-9.9Z"/>
               </svg>
             </span>
-            <span><small>iOS · Ver. 27.0.0</small><strong data-i18n="iosPreparing">首发准备中</strong></span>
+            <span><small>iOS · Ver. 27.1.0</small><strong data-i18n="iosPreparing">首发准备中</strong></span>
             <i data-i18n="soonBadge">即将上线</i>
           </div>
           <div class="platform-card platform-android">
@@ -352,7 +404,7 @@
     </div>
     <div class="shell footer-bottom">
       <span>© <span data-year></span> 勤记</span>
-      <span data-i18n="madeFor">Made for life and work in Japan.</span>
+      <span data-i18n="madeFor">为在日本和中国大陆的生活与工作而做。</span>
     </div>
   </footer>
 

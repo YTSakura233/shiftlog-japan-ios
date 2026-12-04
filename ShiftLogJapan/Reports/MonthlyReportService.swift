@@ -84,6 +84,7 @@ enum MonthlyReportService {
         payments: [Payment],
         currencyCode: String = AppConfiguration.defaultCurrencyCode,
         weekStartDay: Int = 2,
+        region: AppRegion = .japan,
         calendar: Calendar = .current,
         generatedAt: Date = Date()
     ) -> MonthlyReport {
@@ -96,7 +97,8 @@ enum MonthlyReportService {
             jobs: jobs, shifts: shifts, breaks: breaks, rates: rates, premiumRules: premiumRules,
             weekStartDay: weekStartDay,
             currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale),
-            locale: locale
+            locale: locale,
+            region: region
         )
         let rows: [(UUID, MonthlyReportShiftRow, WageCalculation)] = WageBatch
             .calculate(batch, interval: DateInterval(start: start, end: end), source: source, calendar: calendar)

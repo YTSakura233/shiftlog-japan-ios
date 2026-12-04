@@ -5,11 +5,13 @@ import XCTest
         locale: String = "en",
         limitBreach: Bool = false,
         rollingBreach: Bool = false,
-        shiftConfirmation: Bool = false
+        shiftConfirmation: Bool = false,
+        region: String = "JP"
     ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["UITEST_MODE"] = "1"
         app.launchEnvironment["UITEST_LOCALE"] = locale
+        app.launchEnvironment["UITEST_REGION"] = region
         app.launchEnvironment["UITEST_DISABLE_SPLASH"] = "1"
         if limitBreach { app.launchEnvironment["UITEST_LIMIT_BREACH"] = "1" }
         if rollingBreach { app.launchEnvironment["UITEST_ROLLING_LIMIT_BREACH"] = "1" }
@@ -61,10 +63,13 @@ import XCTest
             XCTAssertEqual(restoreButton.label, item.restoreTitle)
             continueButton.tap()
 
+            XCTAssertTrue(app.staticTexts["onboarding.region.title"].waitForExistence(timeout: 2))
+            XCTAssertFalse(app.buttons["onboarding.restore"].exists)
+            continueButton.tap()
+
             let purposeTitle = app.staticTexts["onboarding.purpose.title"]
             XCTAssertTrue(purposeTitle.waitForExistence(timeout: 2))
             XCTAssertEqual(purposeTitle.label, item.purposeTitle)
-            XCTAssertFalse(app.buttons["onboarding.restore"].exists)
 
             continueButton.tap()
             continueButton.tap()
@@ -76,6 +81,53 @@ import XCTest
             XCTAssertTrue(app.tabBars.buttons[item.calendarTitle].waitForExistence(timeout: 3))
             app.terminate()
         }
+    }
+
+    /// Choosing mainland China during setup: Chinese purposes, a 24-hour week for hourly part-time
+    /// work, a yuan wage, and the region carried into settings and the job editor.
+    func testChinaOnboardingAppliesRegionDefaults() {
+        let app = launchOnboarding()
+        let continueButton = app.buttons["onboarding.continue"]
+        XCTAssertTrue(continueButton.waitForExistence(timeout: 3))
+        continueButton.tap()
+
+        let china = app.buttons["onboarding.region.CN"]
+        XCTAssertTrue(china.waitForExistence(timeout: 2))
+        china.tap()
+        XCTAssertTrue(china.isSelected)
+        continueButton.tap()
+
+        XCTAssertTrue(app.buttons["onboarding.purpose.cn.shift"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.buttons["onboarding.purpose.family"].exists, "Japan-only purposes are hidden")
+        app.buttons["onboarding.purpose.cn.partTime"].tap()
+        continueButton.tap()
+
+        let weeklyLimit = app.descendants(matching: .any)["onboarding.weeklyLimit"]
+        XCTAssertTrue(weeklyLimit.waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "24")).firstMatch.exists)
+        continueButton.tap()
+
+        let jobName = app.textFields["onboarding.job.name"]
+        XCTAssertTrue(jobName.waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["CNY/小时"].exists)
+        jobName.tap()
+        jobName.typeText("奶茶店")
+        continueButton.tap()
+
+        XCTAssertTrue(app.tabBars.buttons["日历"].waitForExistence(timeout: 3))
+        app.tabBars.buttons["我的"].tap()
+        let regionPicker = app.buttons["settings.region"]
+        XCTAssertTrue(regionPicker.waitForExistence(timeout: 2))
+        XCTAssertTrue(regionPicker.label.contains("中国大陆"), regionPicker.label)
+        XCTAssertTrue(app.buttons["settings.currency"].label.contains("CNY"), app.buttons["settings.currency"].label)
+
+        app.tabBars.buttons["工作"].tap()
+        let job = app.staticTexts["奶茶店"]
+        XCTAssertTrue(job.waitForExistence(timeout: 2))
+        job.tap()
+        let province = app.buttons["job.prefecture"]
+        XCTAssertTrue(province.waitForExistence(timeout: 3))
+        XCTAssertTrue(province.label.contains("省份"), province.label)
     }
 
     func testEarningsRangeTitlesAreLocalizedInAllLanguages() {

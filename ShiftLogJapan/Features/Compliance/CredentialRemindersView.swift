@@ -49,6 +49,7 @@ struct CredentialRemindersView: View {
 }
 
 private struct CredentialReminderEditor: View {
+    @Environment(\.appRegion) private var region
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.locale) private var locale
@@ -58,6 +59,7 @@ private struct CredentialReminderEditor: View {
     @State private var reminderDays: Set<Int>
     @State private var notes: String
     @State private var enabled: Bool
+    @State private var appliedRegionDefault = false
 
     init(reminder: CredentialReminder? = nil) {
         self.reminder = reminder
@@ -72,7 +74,7 @@ private struct CredentialReminderEditor: View {
         NavigationStack {
             Form {
                 Picker("credential.type", selection: $type) {
-                    ForEach(CredentialReminderType.allCases) { type in Text(type.localizedTitle(locale: locale)).tag(type) }
+                    ForEach(typeChoices) { type in Text(type.localizedTitle(locale: locale)).tag(type) }
                 }
                 DatePicker("credential.date", selection: $dueDate, displayedComponents: .date)
                 Toggle("credential.enabled", isOn: $enabled)
@@ -87,6 +89,11 @@ private struct CredentialReminderEditor: View {
                 Section("shift.notes") { TextField("shift.notes.placeholder", text: $notes, axis: .vertical) }
                 Text("credential.privacy").font(.caption).foregroundStyle(.secondary)
             }
+            .onAppear {
+                guard reminder == nil, !appliedRegionDefault else { return }
+                appliedRegionDefault = true
+                type = region.defaultCredentialType
+            }
             .navigationTitle(reminder == nil ? "credential.add" : "credential.edit")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -94,6 +101,13 @@ private struct CredentialReminderEditor: View {
                 ToolbarItem(placement: .confirmationAction) { SheetConfirmButton { save() } }
             }
         }
+    }
+
+    /// The region's documents, plus the saved type when it belongs to another region.
+    private var typeChoices: [CredentialReminderType] {
+        var choices = region.credentialTypes
+        if !choices.contains(type) { choices.insert(type, at: 0) }
+        return choices
     }
 
     private func save() {

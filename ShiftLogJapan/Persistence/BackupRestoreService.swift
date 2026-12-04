@@ -93,7 +93,7 @@ enum BackupRestoreService {
     }
 
     private static func insertRecords(from payload: BackupPayload, into context: ModelContext, storedFileNames: inout [String]) throws {
-        payload.settings.forEach { r in let m = UserSettings(); m.id = r.id; m.localeCode = r.localeCode; m.currencyCode = CurrencyCatalog.validated(r.currencyCode ?? AppConfiguration.defaultCurrencyCode); m.weekStartDay = r.weekStartDay; m.workLimitEnabled = r.workLimitEnabled; m.weeklyLimitMinutes = r.weeklyLimitMinutes; m.rollingSevenDayCheckEnabled = r.rollingSevenDayCheckEnabled; m.cautionMinutes = r.cautionMinutes; m.warningMinutes = r.warningMinutes; m.disclaimerAcceptedAt = r.disclaimerAcceptedAt; m.onboardingCompleted = r.onboardingCompleted; m.biometricLockEnabled = r.biometricLockEnabled ?? false; context.insert(m) }
+        payload.settings.forEach { r in let m = UserSettings(); m.id = r.id; m.localeCode = r.localeCode; m.currencyCode = CurrencyCatalog.validated(r.currencyCode ?? AppConfiguration.defaultCurrencyCode); m.weekStartDay = r.weekStartDay; m.workLimitEnabled = r.workLimitEnabled; m.weeklyLimitMinutes = r.weeklyLimitMinutes; m.rollingSevenDayCheckEnabled = r.rollingSevenDayCheckEnabled; m.cautionMinutes = r.cautionMinutes; m.warningMinutes = r.warningMinutes; m.disclaimerAcceptedAt = r.disclaimerAcceptedAt; m.onboardingCompleted = r.onboardingCompleted; m.biometricLockEnabled = r.biometricLockEnabled ?? false; m.regionCode = AppRegion(code: r.regionCode).rawValue; context.insert(m) }
         payload.jobs.forEach { r in
             let m = Job(displayName: r.displayName, colorHex: r.colorHex)
             m.id = r.id; m.employerName = r.employerName; m.locationName = r.locationName; m.address = r.address; m.prefectureCode = r.prefectureCode
@@ -104,6 +104,7 @@ enum BackupRestoreService {
             m.payReminderEnabled = r.payReminderEnabled ?? false; m.payReminderDaysBefore = r.payReminderDaysBefore ?? 1; m.shiftEndReminderEnabled = r.shiftEndReminderEnabled ?? true
             m.notes = r.notes; m.isActive = r.isActive; m.createdAt = r.createdAt; m.updatedAt = r.updatedAt
             m.statutoryOvertimeEnabled = r.statutoryOvertimeEnabled ?? false; m.statutoryRestWeekday = r.statutoryRestWeekday ?? 0; m.transportMonthlyCap = r.transportMonthlyCap ?? 0
+            m.minimumWageTier = max(1, r.minimumWageTier ?? 1)
             context.insert(m)
         }
         payload.rates.forEach { r in let m = WageRate(jobID: r.jobID, hourlyAmount: r.hourlyAmount, effectiveFrom: r.effectiveFrom); m.id = r.id; m.effectiveTo = r.effectiveTo; context.insert(m) }
@@ -113,7 +114,7 @@ enum BackupRestoreService {
         payload.payments.forEach { r in
             let m = Payment(jobID: r.jobID, periodStart: r.periodStart, periodEnd: r.periodEnd)
             m.id = r.id; m.estimatedLabor = r.estimatedLabor; m.grossAmount = r.grossAmount; m.deductions = r.deductions; m.transportAmount = r.transportAmount
-            m.incomeTax = r.incomeTax ?? 0; m.employmentInsurance = r.employmentInsurance ?? 0; m.healthInsurance = r.healthInsurance ?? 0; m.pension = r.pension ?? 0; m.residentTax = r.residentTax ?? 0; m.otherDeductions = r.otherDeductions ?? r.deductions
+            m.incomeTax = r.incomeTax ?? 0; m.employmentInsurance = r.employmentInsurance ?? 0; m.healthInsurance = r.healthInsurance ?? 0; m.pension = r.pension ?? 0; m.residentTax = r.residentTax ?? 0; m.housingFund = r.housingFund ?? 0; m.otherDeductions = r.otherDeductions ?? r.deductions
             m.receivedAmount = r.receivedAmount; m.receivedDate = r.receivedDate; m.notes = r.notes; m.includedShiftIDsCSV = r.includedShiftIDsCSV ?? ""
             context.insert(m)
         }

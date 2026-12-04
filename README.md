@@ -104,7 +104,7 @@ xcodebuild -project ShiftLogJapan.xcodeproj \
 ## 发布前配置
 
 - 主 App Bundle ID 为 `io.github.ytsakura233.qinji`（小组件、单元测试、UI 测试分别加 `.widget`、`.tests`、`.uitests`）；在 App Store Connect 中登记相同标识，并选择自己的开发 Team。
-- App Group 暂时置空（开发者账号尚未注册），此时小组件只显示空状态，控制中心打卡按钮不受影响。注册后使用 `group.io.github.ytsakura233.qinji`：同时填写 App 与 Widget 的 entitlements、`AppConfiguration.appGroupIdentifier` 和 `ShiftLogWidgetConstants.appGroupIdentifier`，并在 Apple Developer 中为两个目标启用同一个 App Groups capability。
+- App Group 为 `group.io.github.ytsakura233.qinji`，同时写在 App 与 Widget 的 entitlements、`AppConfiguration.appGroupIdentifier` 和 `ShiftLogWidgetConstants.appGroupIdentifier` 四处。免费 Apple ID（个人团队）用 Xcode 自动签名也能使用 App Group（2026-12-04 真机验证），但描述文件 7 天过期，需要重新安装；上架仍需付费开发者计划。若签名拿不到 App Group，可把两处常量设为 `nil` 并清空 entitlements，此时小组件提示“暂时无法同步”，控制中心打卡不受影响。
 - 当前版本 27.0.0（build 1）。
 - 工程明确不启用 CloudKit、推送、联网 entitlement 或远程软件包；App Group 只用于主 App 与小组件之间的本机数据共享。
 - 发布新版前应复核随 App 打包的离线制度说明日期、最低工资数据与隐私声明。

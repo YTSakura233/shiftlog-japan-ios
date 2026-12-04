@@ -6,12 +6,13 @@ struct OnboardingView: View {
     let existingSettings: UserSettings?
     @State private var step = 0
     @State private var localeCode: String
-    @State private var purpose = "student"
-    @State private var limitEnabled = true
-    @State private var weeklyLimitMinutes = 28 * 60
+    @State private var region: AppRegion
+    @State private var purpose: String
+    @State private var limitEnabled: Bool
+    @State private var weeklyLimitMinutes: Int
     @State private var rollingCheck = true
     @State private var jobName = ""
-    @State private var hourlyText = "1,200"
+    @State private var hourlyText: String
     @State private var issues: [FormIssue] = []
     @State private var importingBackup = false
     @State private var restoreError: String?
@@ -19,19 +20,30 @@ struct OnboardingView: View {
 
     init(existingSettings: UserSettings?) {
         self.existingSettings = existingSettings
-        _localeCode = State(initialValue: existingSettings?.localeCode ?? Self.preferredLocaleCode())
+        let localeCode = existingSettings?.localeCode ?? Self.preferredLocaleCode()
+        _localeCode = State(initialValue: localeCode)
+        let region = existingSettings.map { AppRegion(code: $0.regionCode) } ?? AppRegion.preferred()
+        _region = State(initialValue: region)
+        let purpose = region.purposes[0]
+        _purpose = State(initialValue: purpose.id)
+        _limitEnabled = State(initialValue: purpose.weeklyLimitMinutes != nil)
+        _weeklyLimitMinutes = State(initialValue: purpose.weeklyLimitMinutes ?? 28 * 60)
+        _hourlyText = State(initialValue: WageInputParser.format(region.sampleHourlyWage, currencyCode: region.defaultCurrencyCode, locale: Locale(identifier: localeCode)))
     }
+
+    private static let lastStep = 4
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 24) {
-                ProgressView(value: Double(step + 1), total: 4).padding(.horizontal, 40)
+                ProgressView(value: Double(step + 1), total: Double(Self.lastStep + 1)).padding(.horizontal, 40)
                 ScrollView {
                     Group {
                         switch step {
                         case 0: languageStep
-                        case 1: purposeStep
-                        case 2: ruleStep
+                        case 1: regionStep
+                        case 2: purposeStep
+                        case 3: ruleStep
                         default: firstJobStep
                         }
                     }
@@ -45,8 +57,8 @@ struct OnboardingView: View {
                 .scrollIndicatorsFlash(onAppear: true)
                 .scrollIndicatorsFlash(trigger: step)
                 Spacer()
-                Button(step == 3 ? "onboarding.finish" : "common.continue") {
-                    if step < 3 { step += 1 } else { finish() }
+                Button(step == Self.lastStep ? "onboarding.finish" : "common.continue") {
+                    if step < Self.lastStep { step += 1 } else { finish() }
                 }
                 .accessibilityIdentifier("onboarding.continue")
                 .buttonStyle(.borderedProminent).controlSize(.large)
@@ -74,6 +86,7 @@ struct OnboardingView: View {
             }
         }
         .environment(\.locale, selectedLocale)
+        .environment(\.appRegion, region)
     }
 
     private var languageStep: some View {
@@ -116,21 +129,64 @@ struct OnboardingView: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// Where the user works decides holidays, statutory premiums, minimum wages, income thresholds
+    /// and the default currency.
+    private var regionStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Image(systemName: "map").font(.system(size: 52)).foregroundStyle(.tint)
+            Text("onboarding.region.title").font(.largeTitle.bold())
+                .accessibilityIdentifier("onboarding.region.title")
+            VStack(spacing: 10) {
+                ForEach(AppRegion.allCases) { option in
+                    choiceRow(
+                        Text(verbatim: option.localizedName(locale: selectedLocale)),
+                        detail: Text(LocalizedStringKey("onboarding.region.detail.\(option.keySuffix)")),
+                        isSelected: region == option,
+                        identifier: "onboarding.region.\(option.rawValue)"
+                    ) { select(option) }
+                }
+            }
+            Text("onboarding.region.note").font(.footnote).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private var purposeStep: some View {
         VStack(alignment: .leading, spacing: 16) {
             Image(systemName: "person.text.rectangle").font(.system(size: 52)).foregroundStyle(.tint)
             Text("onboarding.purpose.title").font(.largeTitle.bold())
                 .accessibilityIdentifier("onboarding.purpose.title")
             VStack(spacing: 10) {
-                choiceButton("purpose.student", value: "student")
-                choiceButton("purpose.family", value: "family")
-                choiceButton("purpose.general", value: "general")
-                choiceButton("purpose.custom", value: "custom")
+                ForEach(region.purposes) { option in
+                    choiceRow(
+                        Text(LocalizedStringKey(option.titleKey)),
+                        detail: option.detailKey.map { Text(LocalizedStringKey($0)) },
+                        isSelected: purpose == option.id,
+                        identifier: "onboarding.purpose.\(option.id)"
+                    ) { select(option) }
+                }
             }
             Label("disclaimer.short", systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading)
-        .onChange(of: purpose) { _, value in limitEnabled = value == "student" || value == "family" }
     }
+
+    private func select(_ newRegion: AppRegion) {
+        guard newRegion != region else { return }
+        let previousSample = WageInputParser.format(region.sampleHourlyWage, currencyCode: region.defaultCurrencyCode, locale: selectedLocale)
+        region = newRegion
+        select(newRegion.purposes[0])
+        // Only replace the wage if it is still the previous region's example.
+        if hourlyText == previousSample || hourlyText.isEmpty {
+            hourlyText = WageInputParser.format(newRegion.sampleHourlyWage, currencyCode: newRegion.defaultCurrencyCode, locale: selectedLocale)
+        }
+    }
+
+    private func select(_ option: WorkPurpose) {
+        purpose = option.id
+        limitEnabled = option.weeklyLimitMinutes != nil
+        if let minutes = option.weeklyLimitMinutes { weeklyLimitMinutes = minutes }
+    }
+
+    private var selectedPurpose: WorkPurpose? { region.purposes.first { $0.id == purpose } }
 
     private var ruleStep: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -142,7 +198,7 @@ struct OnboardingView: View {
                     .accessibilityIdentifier("onboarding.weeklyLimit")
                 Toggle("settings.rolling", isOn: $rollingCheck)
             }
-            Text("disclaimer.full").font(.footnote).foregroundStyle(.secondary)
+            Text(region.text("disclaimer.full")).font(.footnote).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -158,12 +214,13 @@ struct OnboardingView: View {
             if let issue = issues.first(where: { $0.fieldID == "job.field.name" }) { InlineFieldError(message: issue.message) }
             HStack {
                 TextField("job.hourly.placeholder", text: $hourlyText)
-                    .keyboardType(.numberPad)
+                    .keyboardType(CurrencyFormatter.fractionDigits(code: region.defaultCurrencyCode) > 0 ? .decimalPad : .numberPad)
                     .focused($wageFieldFocused)
                     .multilineTextAlignment(.trailing)
                     .textFieldStyle(.roundedBorder)
                     .onChange(of: hourlyText) { _, _ in clearResolvedIssues() }
-                Text("job.hourly.unit").foregroundStyle(.secondary)
+                Text(String(format: AppLocalization.string("job.hourly.unit.format", defaultValue: "%@/hour", locale: selectedLocale), region.defaultCurrencyCode))
+                    .foregroundStyle(.secondary)
             }
             if let issue = issues.first(where: { $0.fieldID == "job.field.wage" }) { InlineFieldError(message: issue.message) }
             Text("onboarding.job.note").font(.footnote).foregroundStyle(.secondary)
@@ -176,7 +233,7 @@ struct OnboardingView: View {
             problems.append(FormIssue("job.name.required", message: String(localized: "error.job.name.required", locale: selectedLocale), fieldID: "job.field.name"))
         }
         let hourlyAmount: Decimal
-        do { hourlyAmount = try WageInputParser.parseJPY(hourlyText) }
+        do { hourlyAmount = try WageInputParser.parse(hourlyText, currencyCode: region.defaultCurrencyCode) }
         catch {
             let message: String = switch error as? WageInputError {
             case .empty: String(localized: "error.job.wage.required", locale: selectedLocale)
@@ -189,16 +246,23 @@ struct OnboardingView: View {
         guard problems.isEmpty else { issues = problems; return }
         let settings = existingSettings ?? UserSettings()
         settings.localeCode = localeCode
+        settings.region = region
+        settings.currencyCode = region.defaultCurrencyCode
         settings.workLimitEnabled = limitEnabled
         settings.weeklyLimitMinutes = weeklyLimitMinutes
-        settings.cautionMinutes = min(24 * 60, settings.weeklyLimitMinutes)
-        settings.warningMinutes = min(26 * 60, settings.weeklyLimitMinutes)
+        let thresholds = LimitThresholds.defaults(forLimit: weeklyLimitMinutes)
+        settings.cautionMinutes = thresholds.caution
+        settings.warningMinutes = thresholds.warning
         settings.rollingSevenDayCheckEnabled = rollingCheck
         settings.disclaimerAcceptedAt = Date()
         settings.onboardingCompleted = true
         settings.updatedAt = Date()
         if existingSettings == nil { context.insert(settings) }
         let job = Job(displayName: jobName, hourlyAmount: hourlyAmount, colorHex: AppTheme.palette[0])
+        job.statutoryOvertimeEnabled = selectedPurpose?.statutoryOvertime ?? region.statutoryOvertimeOnForNewJobs
+        if region == .chinaMainland, job.statutoryOvertimeEnabled {
+            job.statutoryRestWeekday = StatutoryRestDay.nationalCalendar
+        }
         context.insert(job)
         context.insert(WageRate(jobID: job.id, hourlyAmount: hourlyAmount))
         do {
@@ -232,47 +296,53 @@ struct OnboardingView: View {
         issues.removeAll { issue in
             switch issue.id {
             case "job.name.required": !jobName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            case "job.wage.invalid": (try? WageInputParser.parseJPY(hourlyText)) != nil
+            case "job.wage.invalid": (try? WageInputParser.parse(hourlyText, currencyCode: region.defaultCurrencyCode)) != nil
             default: false
             }
         }
     }
 
     private func formatWageIfValid() {
-        guard let amount = try? WageInputParser.parseJPY(hourlyText) else { return }
-        hourlyText = WageInputParser.formatJPY(amount, locale: selectedLocale)
+        guard let amount = try? WageInputParser.parse(hourlyText, currencyCode: region.defaultCurrencyCode) else { return }
+        hourlyText = WageInputParser.format(amount, currencyCode: region.defaultCurrencyCode, locale: selectedLocale)
     }
 
     private var selectedLocale: Locale { Locale(identifier: localeCode) }
 
-    private func choiceButton(_ title: LocalizedStringKey, value: String) -> some View {
-        Button {
-            purpose = value
-        } label: {
+    private func choiceRow(_ title: Text, detail: Text?, isSelected: Bool, identifier: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack {
-                Text(title)
-                    .font(.body.weight(.medium))
+                VStack(alignment: .leading, spacing: 3) {
+                    title.font(.body.weight(.medium))
+                    if let detail {
+                        detail.font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .multilineTextAlignment(.leading)
                 Spacer()
-                if purpose == value {
+                if isSelected {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.tint)
                 }
             }
             .padding(.horizontal, 16)
+            .padding(.vertical, 10)
             .frame(minHeight: 50)
             .background(
-                purpose == value
+                isSelected
                     ? Color.accentColor.opacity(0.12)
                     : Color.secondary.opacity(0.08),
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(purpose == value ? Color.accentColor.opacity(0.45) : .clear)
+                    .stroke(isSelected ? Color.accentColor.opacity(0.45) : .clear)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(purpose == value ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier(identifier)
     }
 
     private static func preferredLocaleCode(_ locale: Locale = .current) -> String {

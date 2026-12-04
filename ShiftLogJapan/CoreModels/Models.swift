@@ -53,7 +53,10 @@ enum EmploymentDocumentType: String, Codable, CaseIterable, Identifiable {
 }
 
 enum CredentialReminderType: String, Codable, CaseIterable, Identifiable {
+    // Japan
     case residencePeriod, residenceCard, passport, workPermissionReview, myNumberCard
+    // Mainland China (raw values are stored, so new cases go at the end)
+    case residencePermit, workStudyPermit, idCard, healthCertificate
     var id: String { rawValue }
 
     var localizedTitle: String {
@@ -67,6 +70,10 @@ enum CredentialReminderType: String, Codable, CaseIterable, Identifiable {
         case .passport: AppLocalization.string("credential.type.passport", defaultValue: "Passport expiry", locale: locale)
         case .workPermissionReview: AppLocalization.string("credential.type.workPermissionReview", defaultValue: "Work permission review", locale: locale)
         case .myNumberCard: AppLocalization.string("credential.type.myNumberCard", defaultValue: "My Number card reminder", locale: locale)
+        case .residencePermit: AppLocalization.string("credential.type.residencePermit", defaultValue: "Residence permit expiry", locale: locale)
+        case .workStudyPermit: AppLocalization.string("credential.type.workStudyPermit", defaultValue: "Work-study approval expiry", locale: locale)
+        case .idCard: AppLocalization.string("credential.type.idCard", defaultValue: "ID card expiry", locale: locale)
+        case .healthCertificate: AppLocalization.string("credential.type.healthCertificate", defaultValue: "Health certificate expiry", locale: locale)
         }
     }
 }
@@ -84,6 +91,8 @@ enum CredentialReminderType: String, Codable, CaseIterable, Identifiable {
     var disclaimerAcceptedAt: Date?
     var onboardingCompleted: Bool = false
     var biometricLockEnabled: Bool = false
+    /// `AppRegion` raw value. Stores from before regions existed read as "JP".
+    var regionCode: String = "JP"
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 
@@ -204,10 +213,15 @@ enum CredentialReminderType: String, Codable, CaseIterable, Identifiable {
     /// day (35%) premiums. Off for jobs saved before this existed, so their totals don't change
     /// until the user turns it on; new jobs start with it on.
     var statutoryOvertimeEnabled: Bool = false
-    /// The statutory weekly rest day, 1 (Sunday) to 7; 0 when the contract doesn't name one.
+    /// The statutory weekly rest day, 1 (Sunday) to 7; 0 when the contract doesn't name one;
+    /// `StatutoryRestDay.nationalCalendar` (8) for the country's working calendar (China: weekends
+    /// and the yearly holiday arrangement).
     var statutoryRestWeekday: Int = 0
     /// Most a month's per-shift transport allowances add up to; 0 means no cap.
     var transportMonthlyCap: Decimal = 0
+    /// Minimum wage band (档) within the region, 1 for the highest. China sets up to four bands per
+    /// province by area; Japan has one rate per prefecture.
+    var minimumWageTier: Int = 1
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 
@@ -329,6 +343,8 @@ enum CredentialReminderType: String, Codable, CaseIterable, Identifiable {
     var healthInsurance: Decimal = 0
     var pension: Decimal = 0
     var residentTax: Decimal = 0
+    /// Housing provident fund (住房公积金), on mainland China payslips.
+    var housingFund: Decimal = 0
     var otherDeductions: Decimal = 0
     var transportAmount: Decimal = 0
     var receivedAmount: Decimal?

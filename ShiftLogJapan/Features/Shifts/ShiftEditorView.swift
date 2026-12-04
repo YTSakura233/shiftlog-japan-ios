@@ -520,7 +520,8 @@ struct ShiftEditorView: View {
             roundingDirection: job.roundingDirection,
             wageRoundingUnit: job.wageRoundingUnit,
             currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale),
-            overtime: WageBatch.overtimeContext(batchData, job: job, start: start, excluding: shift?.id)
+            overtime: WageBatch.overtimeContext(batchData, job: job, start: start, excluding: shift?.id),
+            region: settings.first?.region ?? .japan
         )
     }
 
@@ -529,7 +530,8 @@ struct ShiftEditorView: View {
             jobs: jobs, shifts: allShifts, breaks: allBreaks, rates: rates, premiumRules: premiumRules,
             weekStartDay: settings.first?.weekStartDay ?? 2,
             currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale),
-            locale: locale
+            locale: locale,
+            region: settings.first?.region ?? .japan
         )
     }
 
@@ -772,7 +774,7 @@ struct ShiftEditorView: View {
         }
         if let standardBreach = breaches.max(by: { $0.exceededMinutes < $1.exceededMinutes }) {
             riskMessage = String(
-                format: String(localized: "risk.save.message"),
+                format: (settings.first?.region ?? .japan).string("risk.save.message", defaultValue: "This week would be %@, above your setting of %@.", locale: locale),
                 DurationFormatter.string(minutes: standardBreach.minutes),
                 DurationFormatter.string(minutes: standardBreach.limitMinutes)
             )
@@ -1005,7 +1007,7 @@ struct ShiftEditorView: View {
         }
         let rate = ModelAdapters.wageRate(for: shift.jobID, on: calcStart, rates: rates)
         let overtime = WageBatch.overtimeContext(batchData, job: job, start: calcStart, excluding: shift.id)
-        if let result = try? CalculationEngine.calculate(start: calcStart, end: calcEnd, breaks: calcBreaks, hourlyRate: rate, premiums: ModelAdapters.premiumSpecs(for: shift.jobID, on: calcStart, rules: premiumRules), transport: shift.transportAmount, bonus: shift.bonusAmount, deduction: shift.deductionAmount, roundingInterval: job.roundingIntervalMinutes, roundingDirection: job.roundingDirection, wageRoundingUnit: job.wageRoundingUnit, currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale), overtime: overtime) {
+        if let result = try? CalculationEngine.calculate(start: calcStart, end: calcEnd, breaks: calcBreaks, hourlyRate: rate, premiums: ModelAdapters.premiumSpecs(for: shift.jobID, on: calcStart, rules: premiumRules), transport: shift.transportAmount, bonus: shift.bonusAmount, deduction: shift.deductionAmount, roundingInterval: job.roundingIntervalMinutes, roundingDirection: job.roundingDirection, wageRoundingUnit: job.wageRoundingUnit, currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale), overtime: overtime, region: settings.first?.region ?? .japan) {
             shift.snapshotHourlyRate = rate
             shift.snapshotBaseWage = result.baseWage
             shift.snapshotPremiumWage = result.premiumWage

@@ -500,7 +500,7 @@
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreenV2;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 27.0.0;
+				MARKETING_VERSION = 27.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.ytsakura233.qinji;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -529,7 +529,7 @@
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreenV2;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 27.0.0;
+				MARKETING_VERSION = 27.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.ytsakura233.qinji;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -609,7 +609,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 27.0.0;
+				MARKETING_VERSION = 27.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.ytsakura233.qinji.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -635,7 +635,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 27.0.0;
+				MARKETING_VERSION = 27.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.ytsakura233.qinji.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

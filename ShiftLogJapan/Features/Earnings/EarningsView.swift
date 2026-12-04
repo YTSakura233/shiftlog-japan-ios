@@ -107,7 +107,8 @@ struct EarningsView: View {
             jobs: jobs, shifts: shifts, breaks: breaks, rates: rates, premiumRules: premiumRules,
             weekStartDay: settings.first?.weekStartDay ?? 2,
             currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale),
-            locale: locale
+            locale: locale,
+            region: settings.first?.region ?? .japan
         )
     }
 
@@ -393,7 +394,8 @@ struct EarningsView: View {
             premiumRules: premiumRules,
             payments: payments,
             currencyCode: currencyCode,
-            weekStartDay: settings.first?.weekStartDay ?? 2
+            weekStartDay: settings.first?.weekStartDay ?? 2,
+            region: settings.first?.region ?? .japan
         )
         let data = MonthlyReportService.render(report)
         guard !data.isEmpty else {
@@ -407,18 +409,33 @@ struct EarningsView: View {
 }
 
 enum PaymentDeduction: String, CaseIterable, Identifiable, Hashable {
-    case incomeTax, employmentInsurance, healthInsurance, pension, residentTax, other
+    case incomeTax, employmentInsurance, healthInsurance, pension, residentTax, housingFund, other
     var id: String { rawValue }
-    /// Income tax and employment insurance are what most part-time payslips show.
-    static let shownByDefault: Set<PaymentDeduction> = [.incomeTax, .employmentInsurance]
-    var titleKey: LocalizedStringKey {
-        switch self {
+    /// Income tax and employment insurance are what most part-time payslips in Japan show
+    /// (see `AppRegion.deductionsShownByDefault` for other regions).
+    static let shownByDefault: Set<PaymentDeduction> = AppRegion.japan.deductionsShownByDefault
+
+    /// The payslip line's name in the region: the same stored field is 雇用保険 in Japan and
+    /// 失业保险 in China, for example.
+    func titleKey(region: AppRegion) -> LocalizedStringKey {
+        LocalizedStringKey(localizationKey(region: region))
+    }
+
+    func localizationKey(region: AppRegion) -> String {
+        let base: String = switch self {
         case .incomeTax: "payment.incomeTax"
         case .employmentInsurance: "payment.employmentInsurance"
         case .healthInsurance: "payment.healthInsurance"
         case .pension: "payment.pension"
         case .residentTax: "payment.residentTax"
+        case .housingFund: "payment.housingFund"
         case .other: "payment.otherDeductions"
+        }
+        switch (region, self) {
+        case (.chinaMainland, .incomeTax), (.chinaMainland, .employmentInsurance), (.chinaMainland, .healthInsurance), (.chinaMainland, .pension):
+            return region.key(base)
+        default:
+            return base
         }
     }
 }
@@ -440,12 +457,24 @@ struct PaymentEditorView: View {
     @State private var healthInsurance: Decimal = 0
     @State private var pension: Decimal = 0
     @State private var residentTax: Decimal = 0
+    @State private var housingFund: Decimal = 0
     @State private var otherDeductions: Decimal = 0
     @State private var received: Decimal = 0
     @State private var receivedDate = Date()
     @State private var notes = ""
     @State private var issues: [FormIssue] = []
-    @State private var shownDeductions: Set<PaymentDeduction> = PaymentDeduction.shownByDefault
+    /// Nil until the user adds a deduction or a payslip fills one: then the region's usual ones.
+    @State private var addedDeductions: Set<PaymentDeduction>?
+
+    private var region: AppRegion { settings.first?.region ?? .japan }
+
+    private var shownDeductions: Set<PaymentDeduction> {
+        addedDeductions ?? region.deductionsShownByDefault
+    }
+
+    private func showDeduction(_ kind: PaymentDeduction) {
+        addedDeductions = shownDeductions.union([kind])
+    }
     @State private var payslipPhoto: PhotosPickerItem?
     @State private var readingPayslip = false
     @State private var payslipMessage: String?
@@ -466,6 +495,7 @@ struct PaymentEditorView: View {
         case .healthInsurance: $healthInsurance
         case .pension: $pension
         case .residentTax: $residentTax
+        case .housingFund: $housingFund
         case .other: $otherDeductions
         }
     }
@@ -501,22 +531,22 @@ struct PaymentEditorView: View {
                     if readingPayslip { ProgressView() }
                     if let payslipMessage { Text(payslipMessage).font(.caption).foregroundStyle(.secondary) }
                 } footer: {
-                    Text("payslip.footer")
+                    Text(region.text("payslip.footer"))
                 }
                 MoneyField("payment.gross", amount: $gross, currencyCode: currencyCode, accessibilityID: "payment.gross")
                     .id("gross.\(formRevision)")
                 Section("payment.deductions") {
                     // Only the usual part-time deductions are shown at first; the rest are added on
                     // demand so the form isn't six empty money fields long.
-                    ForEach(PaymentDeduction.allCases.filter(shownDeductions.contains)) { kind in
-                        MoneyField(kind.titleKey, amount: deductionBinding(kind), currencyCode: currencyCode, accessibilityID: "payment.deduction.\(kind.rawValue)")
+                    ForEach(region.deductionKinds.filter(shownDeductions.contains)) { kind in
+                        MoneyField(kind.titleKey(region: region), amount: deductionBinding(kind), currencyCode: currencyCode, accessibilityID: "payment.deduction.\(kind.rawValue)")
                             .id("\(kind.rawValue).\(formRevision)")
                     }
-                    let hidden = PaymentDeduction.allCases.filter { !shownDeductions.contains($0) }
+                    let hidden = region.deductionKinds.filter { !shownDeductions.contains($0) }
                     if !hidden.isEmpty {
                         Menu {
                             ForEach(hidden) { kind in
-                                Button(kind.titleKey) { shownDeductions.insert(kind) }
+                                Button(kind.titleKey(region: region)) { showDeduction(kind) }
                             }
                         } label: {
                             Label("payment.deduction.add", systemImage: "plus.circle")
@@ -578,13 +608,14 @@ struct PaymentEditorView: View {
         if let value = fields.received { received = value }
         let deductions: [(PaymentDeduction, Decimal?)] = [
             (.incomeTax, fields.incomeTax), (.employmentInsurance, fields.employmentInsurance),
-            (.healthInsurance, fields.healthInsurance), (.pension, fields.pension), (.residentTax, fields.residentTax)
+            (.healthInsurance, fields.healthInsurance), (.pension, fields.pension), (.residentTax, fields.residentTax),
+            (.housingFund, fields.housingFund)
         ]
         var filled = [fields.gross, fields.received].compactMap { $0 }.count
         for (kind, value) in deductions {
             guard let value else { continue }
             deductionBinding(kind).wrappedValue = value
-            shownDeductions.insert(kind)
+            showDeduction(kind)
             filled += 1
         }
         formRevision += 1
@@ -612,7 +643,7 @@ struct PaymentEditorView: View {
     }
 
     private var totalDeductions: Decimal {
-        incomeTax + employmentInsurance + healthInsurance + pension + residentTax + otherDeductions
+        incomeTax + employmentInsurance + healthInsurance + pension + residentTax + housingFund + otherDeductions
     }
 
     private func save() {
@@ -629,6 +660,7 @@ struct PaymentEditorView: View {
         payment.healthInsurance = healthInsurance
         payment.pension = pension
         payment.residentTax = residentTax
+        payment.housingFund = housingFund
         payment.otherDeductions = otherDeductions
         payment.deductions = totalDeductions
         payment.includedShiftIDsCSV = includedShifts.map { $0.id.uuidString }.joined(separator: ",")

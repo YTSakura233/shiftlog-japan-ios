@@ -139,20 +139,24 @@ enum PayslipFieldMapper {
         var healthInsurance: Decimal?
         var pension: Decimal?
         var residentTax: Decimal?
+        var housingFund: Decimal?
         var received: Decimal?
 
         var isEmpty: Bool { self == Fields() }
     }
 
-    /// Labels in Japanese, as payslips are printed, with the common variations.
+    /// Labels as payslips print them, Japanese (給与明細) and simplified Chinese (工资条), with the
+    /// common variations. They don't collide: a Chinese 个人所得税 line also contains 所得税, which
+    /// maps to the same field.
     private static var labels: [(WritableKeyPath<Fields, Decimal?>, [String])] { [
-        (\.gross, ["総支給額", "支給合計", "総支給", "支給額合計", "総支給金額"]),
-        (\.incomeTax, ["所得税", "源泉所得税"]),
-        (\.employmentInsurance, ["雇用保険料", "雇用保険"]),
-        (\.healthInsurance, ["健康保険料", "健康保険", "健保"]),
-        (\.pension, ["厚生年金保険料", "厚生年金", "厚年"]),
+        (\.gross, ["総支給額", "支給合計", "総支給", "支給額合計", "総支給金額", "应发工资", "应发合计", "应发金额", "应发", "税前工资"]),
+        (\.incomeTax, ["所得税", "源泉所得税", "个税", "代扣个税"]),
+        (\.employmentInsurance, ["雇用保険料", "雇用保険", "失业保险"]),
+        (\.healthInsurance, ["健康保険料", "健康保険", "健保", "医疗保险", "医保"]),
+        (\.pension, ["厚生年金保険料", "厚生年金", "厚年", "养老保险"]),
         (\.residentTax, ["住民税", "市県民税", "特別徴収"]),
-        (\.received, ["差引支給額", "差引支給", "振込支給額", "振込額", "手取り", "現金支給額"])
+        (\.housingFund, ["住房公积金", "公积金"]),
+        (\.received, ["差引支給額", "差引支給", "振込支給額", "振込額", "手取り", "現金支給額", "实发工资", "实发金额", "实发合计", "实发", "税后工资"])
     ] }
 
     static func map(_ text: String) -> Fields {
@@ -173,9 +177,9 @@ enum PayslipFieldMapper {
         return fields
     }
 
-    /// The first yen amount in a piece of text: "12,345", "¥12,345", "12,345円".
+    /// The first amount in a piece of text: "12,345", "¥12,345", "12,345円", "3,456.78元".
     static func amount(in text: String) -> Decimal? {
-        guard let regex = try? NSRegularExpression(pattern: #"[¥￥]?\s*(\d{1,3}(?:,\d{3})+|\d+)\s*円?"#) else { return nil }
+        guard let regex = try? NSRegularExpression(pattern: #"[¥￥]?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*[円元]?"#) else { return nil }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
         guard let match = regex.firstMatch(in: text, range: range),
               let r = Range(match.range(at: 1), in: text) else { return nil }

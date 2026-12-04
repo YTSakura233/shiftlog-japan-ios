@@ -16,6 +16,8 @@ enum WageBatch {
         var weekStartDay: Int
         var currencyFractionDigits: Int
         var locale: Locale
+        /// Whose holidays and statutory premiums apply.
+        var region: AppRegion = .japan
     }
 
     /// A shift as it is paid: the scheduled or the actual times.
@@ -131,18 +133,28 @@ enum WageBatch {
             .filter { $0.shift.id != shiftID }
         var totals = Totals()
         for item in earlier { _ = calculate(item, data: data, totals: &totals, calendar: calendar) }
-        var context = baseContext(job, locale: data.locale)
+        var context = baseContext(job, data: data)
         context.priorDayMinutes = totals.day[dayKey(job.id, start, calendar)] ?? 0
         context.priorWeekMinutes = totals.week[weekKey(job.id, start, calendar)] ?? 0
         return context
     }
 
-    static func overtimeName(locale: Locale) -> String {
-        AppLocalization.string("premium.overtime", defaultValue: "Statutory overtime", locale: locale)
+    static func overtimeName(locale: Locale, region: AppRegion = .japan) -> String {
+        switch region {
+        case .japan: AppLocalization.string("premium.overtime", defaultValue: "Statutory overtime", locale: locale)
+        case .chinaMainland: AppLocalization.string("premium.overtime.cn", defaultValue: "Extended hours (150%)", locale: locale)
+        }
     }
 
-    static func restDayName(locale: Locale) -> String {
-        AppLocalization.string("premium.restDay", defaultValue: "Statutory rest day", locale: locale)
+    static func restDayName(locale: Locale, region: AppRegion = .japan) -> String {
+        switch region {
+        case .japan: AppLocalization.string("premium.restDay", defaultValue: "Statutory rest day", locale: locale)
+        case .chinaMainland: AppLocalization.string("premium.restDay.cn", defaultValue: "Rest day (200%)", locale: locale)
+        }
+    }
+
+    static func holidayName(locale: Locale, region: AppRegion = .japan) -> String {
+        AppLocalization.string("premium.statutoryHoliday.cn", defaultValue: "Statutory holiday (300%)", locale: locale)
     }
 
     // MARK: - Internals
@@ -152,7 +164,7 @@ enum WageBatch {
         let day = dayKey(item.job.id, item.start, calendar)
         let week = weekKey(item.job.id, item.start, calendar)
         if item.job.statutoryOvertimeEnabled {
-            var context = baseContext(item.job, locale: data.locale)
+            var context = baseContext(item.job, data: data)
             context.priorDayMinutes = totals.day[day] ?? 0
             context.priorWeekMinutes = totals.week[week] ?? 0
             overtime = context
@@ -166,6 +178,7 @@ enum WageBatch {
             wageRoundingUnit: item.job.wageRoundingUnit,
             currencyFractionDigits: data.currencyFractionDigits,
             overtime: item.countsTowardsLimits ? overtime : nil,
+            region: data.region,
             calendar: calendar
         ) else { return nil }
         if item.countsTowardsLimits {
@@ -175,11 +188,14 @@ enum WageBatch {
         return result
     }
 
-    private static func baseContext(_ job: Job, locale: Locale) -> StatutoryOvertimeContext {
+    private static func baseContext(_ job: Job, data: Data) -> StatutoryOvertimeContext {
         StatutoryOvertimeContext(
             restWeekday: (1...7).contains(job.statutoryRestWeekday) ? job.statutoryRestWeekday : nil,
-            overtimeName: overtimeName(locale: locale),
-            restDayName: restDayName(locale: locale)
+            overtimeName: overtimeName(locale: data.locale, region: data.region),
+            restDayName: restDayName(locale: data.locale, region: data.region),
+            rules: data.region.statutoryOvertimeRules,
+            followsNationalCalendar: job.statutoryRestWeekday == StatutoryRestDay.nationalCalendar,
+            holidayName: holidayName(locale: data.locale, region: data.region)
         )
     }
 

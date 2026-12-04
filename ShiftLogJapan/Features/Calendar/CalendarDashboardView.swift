@@ -550,6 +550,7 @@ struct CalendarDashboardView: View {
 
 struct MonthGridView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.appRegion) private var region
     let month: Date
     /// Same 1...7 (Sunday = 1) value as `UserSettings.weekStartDay`, so the grid rows
     /// line up with the weekly hours summary and limit checks.
@@ -584,6 +585,7 @@ struct MonthGridView: View {
                 let dayInterval = calendar.dateInterval(of: .day, for: date)!
                 let isExceeded = breaches.contains { $0.overlaps(dayInterval) }
                 let preferredBreach = WorkLimitEngine.preferredBreach(containing: date, in: breaches, calendar: calendar)
+                let dayNote = region.dayNote(for: date, locale: locale, calendar: calendar)
                 Button { selectedDate = date; onSelect(date) } label: {
                     VStack(spacing: 3) {
                         Text("\(calendar.component(.day, from: date))").font(.subheadline.bold())
@@ -603,6 +605,9 @@ struct MonthGridView: View {
                     // Days of the next/previous month are dimmed, but kept above 4.5:1 contrast.
                     .opacity(isCurrentMonth ? 1 : 0.6)
                     .frame(maxWidth: .infinity, minHeight: 62)
+                    .overlay(alignment: .topTrailing) {
+                        if let dayNote { DayNoteBadge(note: dayNote).padding(3).opacity(isCurrentMonth ? 1 : 0.6) }
+                    }
                     .contentShape(Rectangle())
                     .background {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -616,7 +621,7 @@ struct MonthGridView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(accessibilityLabel(for: date, shiftCount: dayShifts.count, breach: preferredBreach, isExceeded: isExceeded))
+                .accessibilityLabel(accessibilityLabel(for: date, shiftCount: dayShifts.count, breach: preferredBreach, isExceeded: isExceeded, note: dayNote))
                 .accessibilityIdentifier("calendar.day.\(date.formatted(.iso8601.year().month().day()))")
                 .accessibilityShowsLargeContentViewer {
                     Text("\(calendar.component(.day, from: date))")
@@ -633,10 +638,11 @@ struct MonthGridView: View {
         return String(format: format, locale: locale, arguments: [DurationFormatter.string(minutes: minutes)])
     }
 
-    private func accessibilityLabel(for date: Date, shiftCount: Int, breach: WorkLimitBreach?, isExceeded: Bool) -> String {
+    private func accessibilityLabel(for date: Date, shiftCount: Int, breach: WorkLimitBreach?, isExceeded: Bool, note: RegionDayNote?) -> String {
         let dateText = date.formatted(.dateTime.year().month(.wide).day().locale(locale))
         let shiftCountFormat = AppLocalization.string("calendar.shift.count", defaultValue: "%d shifts", locale: locale)
         var label = "\(dateText), \(String(format: shiftCountFormat, locale: locale, arguments: [shiftCount]))"
+        if let note { label += ", \(DayNoteBadge.description(note, locale: locale))" }
         if let breach {
             let format = AppLocalization.string(
                 "calendar.limit.exceeded.accessibility.amount",
@@ -648,6 +654,36 @@ struct MonthGridView: View {
             label += ", \(AppLocalization.string("calendar.limit.exceeded.accessibility", defaultValue: "This date is within a period above your hour setting", locale: locale))"
         }
         return label
+    }
+}
+
+/// The small "off" / "work" mark on a month grid day: a public holiday or break day, or a weekend
+/// day worked to make up for a break (China's 调休).
+struct DayNoteBadge: View {
+    @Environment(\.locale) private var locale
+    let note: RegionDayNote
+
+    var body: some View {
+        let isWork = note.kind == .makeupWorkday
+        Text(AppLocalization.string(isWork ? "calendar.badge.work" : "calendar.badge.off", defaultValue: isWork ? "W" : "Off", locale: locale))
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(isWork ? Color.primary : Color.statusDanger)
+            .padding(.horizontal, 2)
+            .background(
+                (isWork ? Color.secondary : Color.red).opacity(0.12),
+                in: RoundedRectangle(cornerRadius: 3, style: .continuous)
+            )
+            .accessibilityHidden(true)
+    }
+
+    static func description(_ note: RegionDayNote, locale: Locale) -> String {
+        let key: String = switch note.kind {
+        case .holiday: "calendar.dayNote.holiday"
+        case .dayOff: "calendar.dayNote.dayOff"
+        case .makeupWorkday: "calendar.dayNote.makeupWorkday"
+        }
+        let format = AppLocalization.string(key, defaultValue: "%@", locale: locale)
+        return String(format: format, locale: locale, note.title)
     }
 }
 
@@ -732,6 +768,7 @@ struct ShiftRow: View {
 struct DayDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.appRegion) private var region
     @Query(sort: \Shift.scheduledStart) private var allShifts: [Shift]
     @Query private var jobs: [Job]
     @Query private var breaks: [ShiftBreak]
@@ -770,7 +807,8 @@ struct DayDetailView: View {
             jobs: jobs, shifts: allShifts, breaks: breaks, rates: rates, premiumRules: premiumRules,
             weekStartDay: settings.first?.weekStartDay ?? 2,
             currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale),
-            locale: locale
+            locale: locale,
+            region: settings.first?.region ?? .japan
         )
         return WageBatch.calculate(data, interval: day, source: .scheduled)
             .reduce(Decimal.zero) { $0 + $1.1.total }
@@ -825,6 +863,21 @@ struct DayDetailView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(date, format: .dateTime.year().month(.wide).day().weekday(.wide)).font(.title2.bold())
+                        if let note = region.dayNote(for: date, locale: locale) {
+                            Label(DayNoteBadge.description(note, locale: locale), systemImage: note.kind == .makeupWorkday ? "briefcase" : "sun.max")
+                                .font(.subheadline)
+                                .foregroundStyle(note.kind == .makeupWorkday ? Color.primary : Color.statusDanger)
+                                .accessibilityIdentifier("calendar.day.note")
+                        }
+                        if region == .chinaMainland,
+                           !ChineseHolidays.hasOfficialSchedule(for: Calendar.current.component(.year, from: date)) {
+                            Text(String(
+                                format: AppLocalization.string("calendar.schedule.missing", defaultValue: "The %d holiday arrangement isn't bundled yet: only statutory holidays and weekends are shown.", locale: locale),
+                                Calendar.current.component(.year, from: date)
+                            ))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
                         HStack {
                             LabeledContent("earnings.hours", value: DurationFormatter.string(minutes: totalMinutes))
                             Spacer()

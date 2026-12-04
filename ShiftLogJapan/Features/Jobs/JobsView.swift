@@ -86,6 +86,7 @@ struct JobEditorView: View {
     @Query private var rules: [PremiumRule]
     @Query private var documents: [EmploymentDocument]
     @Query private var settings: [UserSettings]
+    @Environment(\.appRegion) private var region
     let job: Job?
 
     @State private var name = ""
@@ -93,6 +94,7 @@ struct JobEditorView: View {
     @State private var location = ""
     @State private var address = ""
     @State private var prefectureCode = ""
+    @State private var minimumWageTier = 1
     @State private var colorHex = AppTheme.palette[0]
     @State private var hourlyText = "1,200"
     @State private var startHour = 9
@@ -146,6 +148,7 @@ struct JobEditorView: View {
         _location = State(initialValue: job.locationName)
         _address = State(initialValue: job.address)
         _prefectureCode = State(initialValue: job.prefectureCode)
+        _minimumWageTier = State(initialValue: max(1, job.minimumWageTier))
         _colorHex = State(initialValue: job.colorHex)
         _startHour = State(initialValue: job.defaultStartHour)
         _startMinute = State(initialValue: job.defaultStartMinute)
@@ -171,7 +174,7 @@ struct JobEditorView: View {
         _notes = State(initialValue: job.notes)
         _isActive = State(initialValue: job.isActive)
         _statutoryOvertime = State(initialValue: job.statutoryOvertimeEnabled)
-        _restWeekday = State(initialValue: (1...7).contains(job.statutoryRestWeekday) ? job.statutoryRestWeekday : 0)
+        _restWeekday = State(initialValue: (1...StatutoryRestDay.nationalCalendar).contains(job.statutoryRestWeekday) ? job.statutoryRestWeekday : 0)
     }
 
     var body: some View {
@@ -192,11 +195,26 @@ struct JobEditorView: View {
                         TextField("job.employer", text: $employer)
                         TextField("job.location", text: $location)
                         TextField("job.address", text: $address)
-                        Picker("job.prefecture", selection: $prefectureCode) {
+                        Picker(region.text("job.prefecture"), selection: $prefectureCode) {
                             Text("common.choose").tag("")
-                            ForEach(MinimumWageCatalog.prefectures) { prefecture in
+                            ForEach(subdivisionChoices) { prefecture in
                                 Text(prefecture.localizedName(locale: locale)).tag(prefecture.code)
                             }
+                        }
+                        .accessibilityIdentifier("job.prefecture")
+                        .onChange(of: prefectureCode) { _, _ in minimumWageTier = 1 }
+                        let bands = MinimumWageCatalog().tiers(prefectureCode: prefectureCode)
+                        if bands.count > 1 {
+                            Picker("minimumWage.tier", selection: $minimumWageTier) {
+                                ForEach(bands, id: \.tier) { band in
+                                    Text(String(
+                                        format: AppLocalization.string("minimumWage.tier.option", defaultValue: "Band %1$d · %2$@/h", locale: locale),
+                                        locale: locale, band.tier, money(band.hourlyAmount)
+                                    )).tag(band.tier)
+                                }
+                            }
+                            .accessibilityIdentifier("job.minimumWageTier")
+                            Text("minimumWage.tier.note").font(.caption).foregroundStyle(.secondary)
                         }
                         HStack {
                             ForEach(AppTheme.palette, id: \.self) { hex in
@@ -228,13 +246,16 @@ struct JobEditorView: View {
                         Toggle(isOn: $statutoryOvertime) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("job.statutoryOvertime")
-                                Text("job.statutoryOvertime.detail").font(.caption).foregroundStyle(.secondary)
+                                Text(region.text("job.statutoryOvertime.detail")).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         .accessibilityIdentifier("job.statutoryOvertime")
                         if statutoryOvertime {
-                            Picker("job.restDay", selection: $restWeekday) {
+                            Picker(region.text("job.restDay"), selection: $restWeekday) {
                                 Text("job.restDay.none").tag(0)
+                                if region == .chinaMainland || restWeekday == StatutoryRestDay.nationalCalendar {
+                                    Text("job.restDay.national").tag(StatutoryRestDay.nationalCalendar)
+                                }
                                 ForEach(1...7, id: \.self) { Text(weekdayName($0)).tag($0) }
                             }
                             .accessibilityIdentifier("job.restDay")
@@ -242,7 +263,7 @@ struct JobEditorView: View {
                         Toggle(isOn: $holidayPremium) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("job.holidayPremium")
-                                Text("job.holidayPremium.detail").font(.caption).foregroundStyle(.secondary)
+                                Text(region.text("job.holidayPremium.detail")).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         .accessibilityIdentifier("job.holidayPremium")
@@ -259,9 +280,9 @@ struct JobEditorView: View {
                             Text("round.up").tag(RoundingDirection.up)
                         }
                         if roundingDirection == .down && roundingInterval > 1 {
-                            // Japanese labour rules pay every minute worked; rounding each day's
-                            // hours down is generally not allowed, so say so where it is chosen.
-                            Label("job.rounding.down.warning", systemImage: "exclamationmark.triangle")
+                            // Wages are owed for every minute worked; rounding each day's hours down
+                            // is generally not allowed, so say so where it is chosen.
+                            Label(region.text("job.rounding.down.warning"), systemImage: "exclamationmark.triangle")
                                 .font(.footnote)
                                 .foregroundStyle(Color.statusCaution)
                                 .accessibilityIdentifier("job.rounding.down.warning")
@@ -361,6 +382,14 @@ struct JobEditorView: View {
                 // and reloading here would discard unsaved edits.
                 guard !didLoadStoredValues else { return }
                 didLoadStoredValues = true
+                if job == nil {
+                    // Defaults for a new job follow the region: statutory premiums and the late-night
+                    // premium are Japanese rules; Chinese part-time work is mostly flat hourly pay.
+                    statutoryOvertime = region.statutoryOvertimeOnForNewJobs
+                    deepNightPremium = region.deepNightPremiumOnForNewJobs
+                    if region == .chinaMainland { restWeekday = StatutoryRestDay.nationalCalendar }
+                    hourlyText = WageInputParser.format(region.sampleHourlyWage, currencyCode: currencyCode, locale: locale)
+                }
                 if let job {
                     let current = ModelAdapters.wageRate(for: job.id, on: Date(), rates: rates)
                     hourlyText = WageInputParser.format(current, currencyCode: currencyCode, locale: locale)
@@ -440,15 +469,33 @@ struct JobEditorView: View {
         hourlyText = WageInputParser.format(amount, currencyCode: currencyCode, locale: locale)
     }
 
+    /// The region's places, plus the job's saved one if it belongs to another region (so switching
+    /// region never silently clears it).
+    private var subdivisionChoices: [PrefectureInfo] {
+        var choices = MinimumWageCatalog.subdivisions(for: region)
+        if let saved = MinimumWageCatalog.subdivision(code: prefectureCode), !choices.contains(saved) {
+            choices.insert(saved, at: 0)
+        }
+        return choices
+    }
+
+    /// The currency the minimum wage table is in: the saved place's region, else the app's.
+    private var minimumWageCurrency: String {
+        (MinimumWageCatalog.subdivision(code: prefectureCode)?.region ?? region).defaultCurrencyCode
+    }
+
     @ViewBuilder private var minimumWageNotice: some View {
-        if currencyCode != "JPY" {
-            Label("minimumWage.currencyUnavailable", systemImage: "info.circle")
+        if currencyCode != minimumWageCurrency {
+            Label(String(
+                format: AppLocalization.string("minimumWage.currencyUnavailable.format", defaultValue: "The minimum wage reference is shown only when the currency is %@.", locale: locale),
+                minimumWageCurrency
+            ), systemImage: "info.circle")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         } else if let amount = try? WageInputParser.parse(hourlyText, currencyCode: currencyCode) {
-            switch MinimumWageCatalog().assess(prefectureCode: prefectureCode, hourlyAmount: amount, on: Date()) {
+            switch MinimumWageCatalog().assess(prefectureCode: prefectureCode, tier: minimumWageTier, hourlyAmount: amount, on: Date()) {
             case .missingPrefecture:
-                Label("minimumWage.selectPrefecture", systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+                Label(region.text("minimumWage.selectPrefecture"), systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
             case .unavailable:
                 Label("minimumWage.unavailable", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Color.statusCaution)
             case .stale(let record):
@@ -487,6 +534,7 @@ struct JobEditorView: View {
         target.locationName = location
         target.address = address
         target.prefectureCode = prefectureCode
+        target.minimumWageTier = minimumWageTier
         target.colorHex = colorHex
         target.defaultStartHour = startHour
         target.defaultStartMinute = startMinute

@@ -510,7 +510,7 @@ final class CalculationEngineTests: XCTestCase {
             vacationPeriods: [vacation]
         )
         let current = try BackupService.decode(encoded)
-        XCTAssertEqual(current.version, 5)
+        XCTAssertEqual(current.version, 6)
         XCTAssertEqual(current.settings.first?.currencyCode, "CNY")
         XCTAssertEqual(current.jobs.first?.payPeriodKindRaw, PayPeriodKind.biweekly.rawValue)
         XCTAssertEqual(current.payments.first?.incomeTax, 300)

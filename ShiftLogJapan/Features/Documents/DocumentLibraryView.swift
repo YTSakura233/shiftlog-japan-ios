@@ -107,6 +107,7 @@ struct DocumentLibraryView: View {
 }
 
 private struct DocumentDetailView: View {
+    @Environment(\.appRegion) private var region
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.locale) private var locale
@@ -129,7 +130,7 @@ private struct DocumentDetailView: View {
                 if let url = try? DocumentFileStore.url(for: document.localFileName) {
                     ShareLink(item: url) { Label("document.share", systemImage: "square.and.arrow.up") }
                 }
-                Text("document.share.warning").font(.caption).foregroundStyle(.secondary)
+                Text(region.text("document.share.warning")).font(.caption).foregroundStyle(.secondary)
             }
             Section("document.ocr") {
                 Button {

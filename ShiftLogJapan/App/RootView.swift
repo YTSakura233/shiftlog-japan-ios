@@ -29,6 +29,7 @@ struct RootView: View {
         .background(Color(hex: "18385B").ignoresSafeArea())
         .tint(Color("AccentColor"))
         .environment(\.locale, Locale(identifier: settings.first?.localeCode ?? Locale.current.identifier))
+        .environment(\.appRegion, settings.first?.region ?? .japan)
         .task {
             guard splashPhase == .initial else { return }
             await LaunchSplashPhase.run(reduceMotion: reduceMotion) { phase, animation in
@@ -57,7 +58,7 @@ struct MainTabView: View {
 
     private var widgetSnapshotVersion: Int {
         var hasher = Hasher()
-        settings.forEach { hasher.combine($0.localeCode); hasher.combine($0.currencyCode); hasher.combine($0.weekStartDay); hasher.combine($0.updatedAt) }
+        settings.forEach { hasher.combine($0.localeCode); hasher.combine($0.regionCode); hasher.combine($0.currencyCode); hasher.combine($0.weekStartDay); hasher.combine($0.updatedAt) }
         jobs.forEach { hasher.combine($0.id); hasher.combine($0.displayName); hasher.combine($0.colorHex); hasher.combine($0.updatedAt) }
         shifts.forEach { hasher.combine($0.id); hasher.combine($0.updatedAt); hasher.combine($0.isDeleted) }
         breaks.forEach { hasher.combine($0.id); hasher.combine($0.start); hasher.combine($0.end) }

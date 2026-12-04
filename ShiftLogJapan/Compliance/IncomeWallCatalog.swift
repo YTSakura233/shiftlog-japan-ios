@@ -23,6 +23,7 @@ struct IncomeWall: Identifiable, Equatable, Sendable {
     let detailKey: String
     /// Official source, named rather than linked (the app makes no network requests).
     let source: String
+    var region: AppRegion = .japan
 
     func applies(to year: Int) -> Bool {
         year >= firstYear && (lastYear == nil || year <= lastYear!)
@@ -30,8 +31,37 @@ struct IncomeWall: Identifiable, Equatable, Sendable {
 }
 
 enum IncomeWallCatalog {
-    /// When these thresholds were last compared with the sources below.
+    /// When the Japanese thresholds were last compared with the sources below.
     static let checkedAt = DateComponents(calendar: Calendar(identifier: .gregorian), year: 2026, month: 6, day: 1).date!
+    /// When the mainland China thresholds were last compared with their sources.
+    static let chinaCheckedAt = DateComponents(calendar: Calendar(identifier: .gregorian), year: 2026, month: 12, day: 1).date!
+
+    static func checkedAt(for region: AppRegion) -> Date {
+        switch region {
+        case .japan: checkedAt
+        case .chinaMainland: chinaCheckedAt
+        }
+    }
+
+    /// Mainland China: individual income tax on comprehensive income (综合所得: wages and fees for
+    /// services together). Allowances paid in cash, commuting ones included, are taxable wages, so
+    /// these use income with transport. Per-payment withholding on service fees (劳务报酬, 20% above
+    /// 800 yuan) is explained in the detail text rather than tracked, since it is settled in the
+    /// yearly reconciliation.
+    static let china: [IncomeWall] = [
+        IncomeWall(
+            id: "cn.iit.basic", amount: 60_000, firstYear: 2019, lastYear: nil, basis: .withTransport,
+            titleKey: "wall.cn.basic.title", detailKey: "wall.cn.basic.detail",
+            source: "《中华人民共和国个人所得税法》第六条（基本减除费用每年六万元）",
+            region: .chinaMainland
+        ),
+        IncomeWall(
+            id: "cn.iit.filing", amount: 120_000, firstYear: 2019, lastYear: nil, basis: .withTransport,
+            titleKey: "wall.cn.filing.title", detailKey: "wall.cn.filing.detail",
+            source: "国家税务总局 个人所得税综合所得年度汇算公告（年收入不超过 12 万元或补税不超过 400 元可免于汇算）",
+            region: .chinaMainland
+        )
+    ]
 
     static let all: [IncomeWall] = [
         // Income from 2025 on (令和7年度税制改正, and the 2025 change to dependants aged 19–22).
@@ -78,8 +108,9 @@ enum IncomeWallCatalog {
         )
     ]
 
-    static func walls(for year: Int) -> [IncomeWall] {
-        all.filter { $0.applies(to: year) }.sorted { $0.amount < $1.amount }
+    static func walls(for year: Int, region: AppRegion = .japan) -> [IncomeWall] {
+        let source = region == .japan ? all : china
+        return source.filter { $0.applies(to: year) }.sorted { $0.amount < $1.amount }
     }
 }
 

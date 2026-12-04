@@ -31,6 +31,9 @@ enum AppModelContainer {
                 let context = ModelContext(container)
                 let settings = UserSettings()
                 settings.localeCode = environment["UITEST_LOCALE"] ?? "en"
+                // UI tests and screenshots of other regions: UITEST_REGION=CN.
+                settings.region = AppRegion(code: environment["UITEST_REGION"])
+                settings.currencyCode = settings.region.defaultCurrencyCode
                 settings.disclaimerAcceptedAt = Date()
                 settings.onboardingCompleted = !isOnboardingUITest
                 let hasCalendarWeekBreach = environment["UITEST_LIMIT_BREACH"] == "1"

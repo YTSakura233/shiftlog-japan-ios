@@ -92,13 +92,15 @@ private struct VacationPeriodEditorView: View {
     @State private var endDate: Date
     @State private var allowedMinutesPerSevenDays: Int
     @State private var errorMessage: String?
+    @State private var appliedRegionDefault = false
+    @Environment(\.appRegion) private var region
 
     init(period: VacationPeriod? = nil) {
         self.period = period
         _name = State(initialValue: period?.name ?? "")
         _startDate = State(initialValue: period?.startDate ?? Date())
         _endDate = State(initialValue: period?.endDate ?? Date())
-        _allowedMinutesPerSevenDays = State(initialValue: period?.allowedMinutesPerSevenDays ?? 2_400)
+        _allowedMinutesPerSevenDays = State(initialValue: period?.allowedMinutesPerSevenDays ?? AppRegion.japan.defaultVacationMinutesPerSevenDays)
     }
 
     var body: some View {
@@ -121,6 +123,12 @@ private struct VacationPeriodEditorView: View {
                 }
             }
             .onChange(of: startDate) { _, newStart in if endDate < newStart { endDate = newStart } }
+            .onAppear {
+                // A new period starts from the region's usual break allowance (Japan 40 h, China 16 h).
+                guard period == nil, !appliedRegionDefault else { return }
+                appliedRegionDefault = true
+                allowedMinutesPerSevenDays = region.defaultVacationMinutesPerSevenDays
+            }
             .navigationTitle(period == nil ? "vacation.add" : "vacation.edit")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

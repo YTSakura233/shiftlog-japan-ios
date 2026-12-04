@@ -21,12 +21,13 @@ private func incomeWallInputs(
         jobs: jobs, shifts: shifts, breaks: breaks, rates: rates, premiumRules: rules,
         weekStartDay: settings?.weekStartDay ?? 2,
         currencyFractionDigits: CurrencyFormatter.fractionDigits(code: currencyCode, locale: locale),
-        locale: locale
+        locale: locale,
+        region: settings?.region ?? .japan
     )
     let worked = WageBatch.calculateWorked(data, interval: DateInterval(start: start, end: end))
     return IncomeWallInputs(
         status: IncomeWallStatus.make(year: year, worked: worked, now: now, calendar: calendar),
-        walls: IncomeWallCatalog.walls(for: year)
+        walls: IncomeWallCatalog.walls(for: year, region: settings?.region ?? .japan)
     )
 }
 
@@ -44,18 +45,22 @@ struct IncomeWallCard: View {
         let year = Calendar.current.component(.year, from: Date())
         let inputs = incomeWallInputs(year: year, jobs: jobs, shifts: shifts, breaks: breaks, rates: rates, rules: rules, settings: settings.first, locale: locale)
         let currency = settings.first?.currencyCode ?? AppConfiguration.defaultCurrencyCode
+        let region = settings.first?.region ?? .japan
         NavigationLink {
             IncomeWallView()
         } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("wall.card.title", systemImage: "chart.line.uptrend.xyaxis")
+                    Label(region.text("wall.card.title"), systemImage: "chart.line.uptrend.xyaxis")
                         .font(.headline)
                     Spacer()
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                 }
-                if currency != "JPY" {
-                    Text("wall.currencyOnly").font(.caption).foregroundStyle(.secondary)
+                if currency != region.defaultCurrencyCode {
+                    Text(String(
+                        format: AppLocalization.string("wall.currencyOnly.format", defaultValue: "Income thresholds are shown only when the currency is %@.", locale: locale),
+                        region.defaultCurrencyCode
+                    )).font(.caption).foregroundStyle(.secondary)
                 } else {
                     let status = inputs.status
                     let toDate = VStack(alignment: .leading, spacing: 2) {
@@ -115,6 +120,7 @@ struct IncomeWallView: View {
     @State private var year = Calendar.current.component(.year, from: Date())
 
     private var currency: String { settings.first?.currencyCode ?? AppConfiguration.defaultCurrencyCode }
+    private var region: AppRegion { settings.first?.region ?? .japan }
     private func money(_ amount: Decimal) -> String { CurrencyFormatter.string(amount, code: currency, locale: locale) }
 
     var body: some View {
@@ -136,7 +142,7 @@ struct IncomeWallView: View {
                 LabeledContent("wall.scheduled", value: money(status.taxableScheduled))
                 LabeledContent("wall.projected", value: money(status.taxableProjected))
                 LabeledContent("wall.transport", value: money(status.transportProjected))
-                Text("wall.projection.explain").font(.caption).foregroundStyle(.secondary)
+                Text(region.text("wall.projection.explain")).font(.caption).foregroundStyle(.secondary)
             }
             if inputs.walls.isEmpty {
                 Section { Text("wall.unavailable").foregroundStyle(.secondary) }
@@ -148,13 +154,13 @@ struct IncomeWallView: View {
             }
             Section {
                 Text(String(format: AppLocalization.string("wall.checkedAt", defaultValue: "Thresholds last checked %@. The app doesn't update them online.", locale: locale),
-                            IncomeWallCatalog.checkedAt.formatted(.dateTime.year().month().locale(locale))))
-                Text("wall.disclaimer")
+                            IncomeWallCatalog.checkedAt(for: region).formatted(.dateTime.year().month().locale(locale))))
+                Text(region.text("wall.disclaimer"))
             }
             .font(.caption)
             .foregroundStyle(.secondary)
         }
-        .navigationTitle("wall.title")
+        .navigationTitle(region.text("wall.title"))
         .navigationBarTitleDisplayMode(.inline)
     }
 

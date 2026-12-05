@@ -599,6 +599,11 @@ final class CalculationEngineTests: XCTestCase {
                     for target in ["Link(destination: AppConfiguration.githubURL)", "Link(destination: AppConfiguration.websiteURL)"] where !source.contains(target) {
                         violations.append("\(relativePath): missing allowlisted target \(target)")
                     }
+                } else if relativePath == "ShiftLogJapan/App/DataStoreErrorView.swift" {
+                    // The only other link: email support when the local store can't be opened.
+                    if linkCount != 1 || !source.contains("Link(destination: AppConfiguration.supportMailURL)") {
+                        violations.append("\(relativePath): expected exactly one support mail link, found \(linkCount)")
+                    }
                 } else if linkCount > 0 {
                     violations.append("\(relativePath): non-allowlisted SwiftUI Link")
                 }

@@ -32,6 +32,25 @@ import XCTest
         return app
     }
 
+    func testDataStoreFailureShowsRetryInsteadOfCrashing() {
+        let app = XCUIApplication()
+        app.launchEnvironment["UITEST_MODE"] = "1"
+        app.launchEnvironment["UITEST_LOCALE"] = "zh-Hans"
+        app.launchEnvironment["UITEST_DISABLE_SPLASH"] = "1"
+        app.launchEnvironment["UITEST_STORE_FAILURES"] = "1"
+        app.launchArguments += ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh-Hans"]
+        app.launch()
+
+        XCTAssertTrue(app.staticTexts["无法打开数据"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["store.error.contact"].exists)
+        let retry = app.buttons["store.error.retry"]
+        XCTAssertTrue(retry.exists)
+        retry.tap()
+
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["无法打开数据"].exists)
+    }
+
     func testOnboardingOrMainInterfaceLaunches() {
         let app = launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 5))
@@ -318,20 +337,16 @@ import XCTest
         XCTAssertTrue(app.buttons["shift.add"].waitForExistence(timeout: 2))
     }
 
-    func testSupportLinksAndDonationCodesAreReachable() {
+    func testSupportLinksAreReachableWithoutDonation() {
         let app = launch(locale: "zh-Hans")
         app.tabBars.buttons.element(boundBy: 3).tap()
 
-        let donate = app.buttons["settings.donate"]
-        for _ in 0..<10 where !donate.isHittable { app.swipeUp() }
+        let website = app.descendants(matching: .any)["settings.website"]
+        for _ in 0..<10 where !website.isHittable { app.swipeUp() }
         XCTAssertTrue(app.descendants(matching: .any)["settings.github"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["settings.website"].exists)
-        XCTAssertTrue(donate.waitForExistence(timeout: 3))
-        donate.tap()
-
-        XCTAssertTrue(app.images["donation.qr.alipay"].waitForExistence(timeout: 3))
-        app.segmentedControls.buttons["微信"].tap()
-        XCTAssertTrue(app.images["donation.qr.wechat"].waitForExistence(timeout: 3))
+        XCTAssertTrue(website.waitForExistence(timeout: 3))
+        // App Store guideline 3.1.1: no third-party payment codes inside the app.
+        XCTAssertFalse(app.buttons["settings.donate"].exists)
     }
 
     func testMonthlyPDFExportIsAvailableFromEarnings() {

@@ -23,13 +23,6 @@
 "support.links.title" = "リンクとサポート";
 "support.github" = "GitHub";
 "support.website" = "公式サイト";
-"support.donate" = "開発を応援する";
-"support.donate.title" = "応援ありがとうございます";
-"support.donate.subtitle" = "Alipay または WeChat Pay を選んでQRコードを表示できます。";
-"support.donate.method" = "支払い方法";
-"support.donate.alipay" = "Alipay";
-"support.donate.wechat" = "WeChat Pay";
-"support.donate.voluntary" = "応援は任意です。機能の解除には関係せず、アプリが支払い情報をアップロードすることもありません。";
 "report.exportPDF" = "PDF月報を書き出す";
 "report.monthly" = "月間勤務レポート";
 "report.source" = "時間";
@@ -438,3 +431,10 @@
 "glossary.失业保险" = "本人負担の失業保険料。料率は地域ごとに定められます。";
 "glossary.住房公积金" = "本人が積み立てる住宅積立金。会社も同率で積み立て、住宅購入や家賃に使えます。";
 "glossary.实发工资" = "各種控除後に実際に振り込まれる金額。";
+
+/* Data store could not be opened */
+"store.error.title" = "データを開けません";
+"store.error.body" = "勤记は端末に保存されたデータを開けませんでした。データは削除されていません。iPhone の空き容量を確認してから再試行してください。それでも開けない場合は、iPhone を再起動するか、お問い合わせください。";
+"store.error.retry" = "再試行";
+"store.error.contact" = "お問い合わせ";
+"store.error.details" = "エラー内容";

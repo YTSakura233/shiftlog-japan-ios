@@ -32,7 +32,6 @@ struct SettingsView: View {
     @State private var importing = false
     @State private var message: String?
     @State private var showingDeleteAll = false
-    @State private var showingDonation = false
     @State private var notificationPermission = PermissionState.unknown
     @State private var calendarPermission = PermissionState.unknown
     @Environment(\.scenePhase) private var scenePhase
@@ -153,10 +152,6 @@ struct SettingsView: View {
                         Label("support.website", systemImage: "globe")
                     }
                     .accessibilityIdentifier("settings.website")
-                    Button { showingDonation = true } label: {
-                        Label("support.donate", systemImage: "heart.circle.fill")
-                    }
-                    .accessibilityIdentifier("settings.donate")
                 }
             }
             .navigationTitle("tab.me")
@@ -178,7 +173,6 @@ struct SettingsView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showingDonation) { DonationView() }
             .task { await refreshPermissions() }
             .onChange(of: scenePhase) { _, phase in
                 // Picks up changes made in the system Settings app.

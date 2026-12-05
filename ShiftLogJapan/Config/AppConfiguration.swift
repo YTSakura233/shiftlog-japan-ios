@@ -10,6 +10,9 @@ enum AppConfiguration {
     static let appGroupIdentifier: String? = "group.io.github.ytsakura233.qinji"
     static let githubURL = URL(string: "https://github.com/YTSakura233/shiftlog-japan-ios")!
     static let websiteURL = URL(string: "https://ytsakura233.github.io/shiftlog-japan-ios/")!
+    static let supportEmail = "jionglian5566@gmail.com"
+    /// Opens the Mail app only; nothing is sent until the person sends it.
+    static let supportMailURL = URL(string: "mailto:\(supportEmail)?subject=%E5%8B%A4%E8%AE%B0%20support")!
 
     static func recognizesCalendarTitle(_ title: String) -> Bool {
         title == calendarTitle || legacyCalendarTitles.contains(title)

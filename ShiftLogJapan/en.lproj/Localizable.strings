@@ -26,13 +26,6 @@
 "support.links.title" = "Links and support";
 "support.github" = "GitHub";
 "support.website" = "Official website";
-"support.donate" = "Support the developer";
-"support.donate.title" = "Thank you for your support";
-"support.donate.subtitle" = "Choose Alipay or WeChat Pay to view the QR code.";
-"support.donate.method" = "Payment method";
-"support.donate.alipay" = "Alipay";
-"support.donate.wechat" = "WeChat Pay";
-"support.donate.voluntary" = "Support is entirely optional. It does not unlock features, and the app does not upload payment information.";
 "report.exportPDF" = "Export monthly PDF";
 "report.monthly" = "Monthly work report";
 "report.source" = "Time source";
@@ -441,3 +434,10 @@
 "glossary.失业保险" = "Your unemployment insurance contribution; the rate is set locally.";
 "glossary.住房公积金" = "Your housing fund savings, matched by the employer, usable for buying or renting a home.";
 "glossary.实发工资" = "What reaches your account after deductions.";
+
+/* Data store could not be opened */
+"store.error.title" = "Can't open your data";
+"store.error.body" = "勤记 couldn't open the data stored on this iPhone. Nothing has been deleted. Make sure your iPhone has free storage, then try again. If it still fails, restart your iPhone or contact us.";
+"store.error.retry" = "Try Again";
+"store.error.contact" = "Contact Support";
+"store.error.details" = "Error details";

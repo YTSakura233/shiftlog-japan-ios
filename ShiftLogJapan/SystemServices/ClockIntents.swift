@@ -7,8 +7,8 @@ struct ClockInIntent: AppIntent {
     static let description = IntentDescription("intent.clockIn.description")
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let message = await MainActor.run {
-            let context = AppModelContainer.shared.mainContext
+        let message = try await MainActor.run {
+            let context = try AppModelContainer.container().mainContext
             let outcome = ClockService.clockIn(context: context)
             ClockService.afterChange(outcome, context: context)
             return ClockService.message(for: outcome, locale: ClockIntentLocale.current(context))
@@ -22,8 +22,8 @@ struct ClockOutIntent: AppIntent {
     static let description = IntentDescription("intent.clockOut.description")
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let message = await MainActor.run {
-            let context = AppModelContainer.shared.mainContext
+        let message = try await MainActor.run {
+            let context = try AppModelContainer.container().mainContext
             let outcome = ClockService.clockOut(context: context)
             ClockService.afterChange(outcome, context: context)
             return ClockService.message(for: outcome, locale: ClockIntentLocale.current(context))

@@ -2,7 +2,7 @@
 
 勤记是一款本地优先的 iOS 班次、工时与工资管理 App，面向需要排班工作的人、兼职学生和留学生。目前支持日本和中国大陆两个工作地区（27.1 起），可同时管理多份工作，并以简体中文、繁體中文、日本語和 English 提供完整界面。
 
-[产品官网](https://ytsakura233.github.io/shiftlog-japan-ios/) · [隐私说明](website/privacy.html) · [安全报告](SECURITY.md) · [贡献指南](CONTRIBUTING.md)
+[产品官网](https://qinji.hndsakura.com/) · [隐私说明](website/privacy.html) · [安全报告](SECURITY.md) · [贡献指南](CONTRIBUTING.md)
 
 > App 中的工时、工资、最低工资与许可提示只用于记录、估算和风险提醒，不构成法律、税务或行政建议。
 

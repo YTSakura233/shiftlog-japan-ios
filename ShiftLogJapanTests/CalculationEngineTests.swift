@@ -552,7 +552,7 @@ final class CalculationEngineTests: XCTestCase {
         XCTAssertEqual(AppConfiguration.githubURL.scheme, "https")
         XCTAssertEqual(AppConfiguration.githubURL.host, "github.com")
         XCTAssertEqual(AppConfiguration.websiteURL.scheme, "https")
-        XCTAssertEqual(AppConfiguration.websiteURL.host, "ytsakura233.github.io")
+        XCTAssertEqual(AppConfiguration.websiteURL.host, "qinji.hndsakura.com")
     }
 
     func testAppTargetsContainNoNetworkingSDKAndOnlyAllowExplicitSupportLinks() throws {

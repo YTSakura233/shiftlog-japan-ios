@@ -286,8 +286,8 @@ final class RegionTests: XCTestCase {
         if case .compliant = catalog.assess(prefectureCode: "CN-GD", tier: 3, hourlyAmount: 21, on: reference, referenceDate: reference) {} else {
             XCTFail("21 yuan meets Guangdong band 3")
         }
-        // The Japanese table is unchanged.
-        XCTAssertEqual(catalog.record(prefectureCode: "JP-13", on: reference)?.hourlyAmount, 1_226)
+        // The Japanese table sits alongside: Tokyo's FY2026 amount is in force on that day.
+        XCTAssertEqual(catalog.record(prefectureCode: "JP-13", on: reference)?.hourlyAmount, 1_280)
         XCTAssertEqual(MinimumWageCatalog.subdivision(code: "CN-GD-SZ")?.region, .chinaMainland)
         XCTAssertEqual(MinimumWageCatalog.subdivision(code: "JP-13")?.region, .japan)
     }

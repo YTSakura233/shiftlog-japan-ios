@@ -1126,6 +1126,28 @@ final class CalculationEngineTests: XCTestCase {
         XCTAssertEqual(MinimumWageCatalog(records: [record]).assess(prefectureCode: "JP-27", hourlyAmount: 900, on: date(2026, 7, 14, 0), referenceDate: date(2026, 7, 14, 0)), .stale(record))
     }
 
+    func testBundledJapaneseMinimumWagesSwitchOnEachPrefecturesEffectiveDate() {
+        let catalog = MinimumWageCatalog()
+        let checked = date(2026, 12, 5, 0)
+        // Tokyo: FY2025 1,226 yen until 2026-09-30, FY2026 1,280 yen from 2026-10-01.
+        XCTAssertEqual(catalog.record(prefectureCode: "JP-13", on: date(2026, 9, 30, 23))?.hourlyAmount, 1_226)
+        XCTAssertEqual(catalog.record(prefectureCode: "JP-13", on: date(2026, 10, 1, 0))?.hourlyAmount, 1_280)
+        // Okinawa is the last to change, on 2026-12-02.
+        XCTAssertEqual(catalog.record(prefectureCode: "JP-47", on: date(2026, 12, 1, 12))?.hourlyAmount, 1_023)
+        XCTAssertEqual(catalog.record(prefectureCode: "JP-47", on: date(2026, 12, 2, 0))?.hourlyAmount, 1_086)
+        if case .below = catalog.assess(prefectureCode: "JP-13", hourlyAmount: 1_250, on: date(2026, 10, 1, 9), referenceDate: checked) {} else {
+            XCTFail("1,250 yen is below Tokyo's FY2026 minimum")
+        }
+        // Every prefecture has a FY2026 amount above its FY2025 one by early December 2026.
+        for prefecture in MinimumWageCatalog.prefectures {
+            let before = catalog.record(prefectureCode: prefecture.code, on: date(2026, 9, 1, 12))?.hourlyAmount
+            let after = catalog.record(prefectureCode: prefecture.code, on: date(2026, 12, 5, 12))?.hourlyAmount
+            XCTAssertNotNil(after, prefecture.code)
+            XCTAssertGreaterThan(after ?? 0, before ?? .greatestFiniteMagnitude, prefecture.code)
+            XCTAssertGreaterThanOrEqual(after ?? 0, 1_085, prefecture.code)
+        }
+    }
+
     func testCredentialReminderDatesOnlyIncludeFutureNotifications() {
         let due = date(2026, 10, 14, 9)
         let dates = CredentialScheduleBuilder.futureFireDates(dueDate: due, reminderDays: [90, 60, 30, 14, 7], now: date(2026, 8, 1, 9), calendar: calendar)

@@ -217,9 +217,14 @@ struct MinimumWageCatalog {
         }
     }()
 
+    /// 厚生労働省「地域別最低賃金の全国一覧」. Each year's revision takes effect on a different day in
+    /// each prefecture, so the previous year's amounts stay in the table: shifts before a
+    /// prefecture's effective date are checked against the amount in force at the time.
+    static let japaneseSourceCheckedAt = day("2026-12-05")
+
     private static let japaneseRecords: [MinimumWageRecordValue] = {
-        let sourceCheckedAt = day("2026-07-09")
-        let values: [(String, Int, String)] = [
+        // 令和7年度 (FY2025).
+        let fy2025: [(String, Int, String)] = [
             ("JP-01", 1075, "2025-10-04"), ("JP-02", 1029, "2025-11-21"),
             ("JP-03", 1031, "2025-12-01"), ("JP-04", 1038, "2025-10-04"),
             ("JP-05", 1031, "2026-03-31"), ("JP-06", 1032, "2025-12-23"),
@@ -245,8 +250,35 @@ struct MinimumWageCatalog {
             ("JP-45", 1023, "2025-11-16"), ("JP-46", 1026, "2025-11-01"),
             ("JP-47", 1023, "2025-12-01")
         ]
-        return values.map { code, amount, effective in
-            MinimumWageRecordValue(prefectureCode: code, hourlyAmount: Decimal(amount), effectiveFrom: day(effective), effectiveTo: nil, sourceCheckedAt: sourceCheckedAt)
+        // 令和8年度 (FY2026), as published on the MHLW minimum wage site; checked 2026-12-05.
+        let fy2026: [(String, Int, String)] = [
+            ("JP-01", 1131, "2026-10-01"), ("JP-02", 1090, "2026-10-29"),
+            ("JP-03", 1090, "2026-12-01"), ("JP-04", 1098, "2026-10-01"),
+            ("JP-05", 1090, "2026-10-14"), ("JP-06", 1092, "2026-10-30"),
+            ("JP-07", 1094, "2026-10-16"), ("JP-08", 1136, "2026-10-18"),
+            ("JP-09", 1125, "2026-10-01"), ("JP-10", 1120, "2026-10-03"),
+            ("JP-11", 1196, "2026-10-01"), ("JP-12", 1195, "2026-10-01"),
+            ("JP-13", 1280, "2026-10-01"), ("JP-14", 1279, "2026-10-01"),
+            ("JP-15", 1108, "2026-10-01"), ("JP-16", 1119, "2026-10-01"),
+            ("JP-17", 1113, "2026-10-03"), ("JP-18", 1112, "2026-10-04"),
+            ("JP-19", 1113, "2026-11-01"), ("JP-20", 1117, "2026-10-02"),
+            ("JP-21", 1121, "2026-10-01"), ("JP-22", 1154, "2026-10-15"),
+            ("JP-23", 1195, "2026-10-01"), ("JP-24", 1143, "2026-10-01"),
+            ("JP-25", 1136, "2026-10-03"), ("JP-26", 1180, "2026-11-16"),
+            ("JP-27", 1231, "2026-10-01"), ("JP-28", 1172, "2026-10-01"),
+            ("JP-29", 1107, "2026-10-04"), ("JP-30", 1101, "2026-10-03"),
+            ("JP-31", 1090, "2026-10-03"), ("JP-32", 1092, "2026-10-10"),
+            ("JP-33", 1104, "2026-10-02"), ("JP-34", 1141, "2026-10-11"),
+            ("JP-35", 1101, "2026-10-08"), ("JP-36", 1103, "2026-11-01"),
+            ("JP-37", 1092, "2026-10-01"), ("JP-38", 1093, "2026-11-01"),
+            ("JP-39", 1086, "2026-10-29"), ("JP-40", 1114, "2026-10-04"),
+            ("JP-41", 1095, "2026-11-15"), ("JP-42", 1087, "2026-11-02"),
+            ("JP-43", 1092, "2026-12-01"), ("JP-44", 1096, "2026-11-01"),
+            ("JP-45", 1085, "2026-10-24"), ("JP-46", 1090, "2026-10-25"),
+            ("JP-47", 1086, "2026-12-02")
+        ]
+        return (fy2025 + fy2026).map { code, amount, effective in
+            MinimumWageRecordValue(prefectureCode: code, hourlyAmount: Decimal(amount), effectiveFrom: day(effective), effectiveTo: nil, sourceCheckedAt: japaneseSourceCheckedAt)
         }
     }()
 

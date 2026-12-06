@@ -10,10 +10,10 @@ enum ShiftStatus: String, Codable, CaseIterable, Identifiable {
     }
     func localizedTitle(locale: Locale) -> String {
         switch self {
-        case .scheduled: String(localized: "shift.status.scheduled", defaultValue: "Scheduled", locale: locale)
-        case .completed: String(localized: "shift.status.completed", defaultValue: "Completed", locale: locale)
-        case .cancelled: String(localized: "shift.status.cancelled", defaultValue: "Cancelled", locale: locale)
-        case .absent: String(localized: "shift.status.absent", defaultValue: "Absent", locale: locale)
+        case .scheduled: AppLocalization.string("shift.status.scheduled", defaultValue: "Scheduled", locale: locale)
+        case .completed: AppLocalization.string("shift.status.completed", defaultValue: "Completed", locale: locale)
+        case .cancelled: AppLocalization.string("shift.status.cancelled", defaultValue: "Cancelled", locale: locale)
+        case .absent: AppLocalization.string("shift.status.absent", defaultValue: "Absent", locale: locale)
         }
     }
 }
@@ -57,6 +57,8 @@ enum CredentialReminderType: String, Codable, CaseIterable, Identifiable {
     case residencePeriod, residenceCard, passport, workPermissionReview, myNumberCard
     // Mainland China (raw values are stored, so new cases go at the end)
     case residencePermit, workStudyPermit, idCard, healthCertificate
+    // South Korea
+    case alienRegistrationCard, partTimeWorkPermit
     var id: String { rawValue }
 
     var localizedTitle: String {
@@ -74,6 +76,8 @@ enum CredentialReminderType: String, Codable, CaseIterable, Identifiable {
         case .workStudyPermit: AppLocalization.string("credential.type.workStudyPermit", defaultValue: "Work-study approval expiry", locale: locale)
         case .idCard: AppLocalization.string("credential.type.idCard", defaultValue: "ID card expiry", locale: locale)
         case .healthCertificate: AppLocalization.string("credential.type.healthCertificate", defaultValue: "Health certificate expiry", locale: locale)
+        case .alienRegistrationCard: AppLocalization.string("credential.type.alienRegistrationCard", defaultValue: "Residence card (ARC) expiry", locale: locale)
+        case .partTimeWorkPermit: AppLocalization.string("credential.type.partTimeWorkPermit", defaultValue: "Part-time work permit expiry", locale: locale)
         }
     }
 }

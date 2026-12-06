@@ -144,25 +144,27 @@ private struct WidgetCopy {
         if code.hasPrefix("zh-hant") || code.hasPrefix("zh-tw") || code.hasPrefix("zh-hk") { return "zh-Hant" }
         if code.hasPrefix("zh") { return "zh-Hans" }
         if code.hasPrefix("ja") { return "ja" }
+        if code.hasPrefix("ko") { return "ko" }
         return "en"
     }
 
-    var nextShift: String { value(zhHans: "下一班", zhHant: "下一班", ja: "次のシフト", en: "Next shift") }
-    var noShift: String { value(zhHans: "暂无安排", zhHant: "暫無安排", ja: "予定なし", en: "No shift") }
-    var thisWeek: String { value(zhHans: "本周", zhHant: "本週", ja: "今週", en: "This week") }
-    var vacationWindow: String { value(zhHans: "休假·近7天", zhHant: "休假·近7天", ja: "長期休暇・7日間", en: "Vacation · 7 days") }
-    var shifts: String { value(zhHans: "个班次", zhHant: "個班次", ja: "件", en: "shifts") }
-    var openApp: String { value(zhHans: "打开 App 添加班次", zhHant: "打開 App 新增班次", ja: "Appでシフトを追加", en: "Add a shift in the app") }
-    var notSynced: String { value(zhHans: "尚未同步", zhHant: "尚未同步", ja: "未同期", en: "Not synced") }
-    var openToSync: String { value(zhHans: "打开勤记即可同步", zhHant: "打開勤記即可同步", ja: "勤記を開くと同期します", en: "Open the app to sync") }
-    var unavailable: String { value(zhHans: "暂时无法同步", zhHant: "暫時無法同步", ja: "同期できません", en: "Can't sync yet") }
-    var unavailableDetail: String { value(zhHans: "此测试版未开启小组件数据共享", zhHant: "此測試版未開啟小工具資料共享", ja: "このテスト版はウィジェットとのデータ共有がオフです", en: "Data sharing with widgets is off in this test build") }
+    var nextShift: String { value(zhHans: "下一班", zhHant: "下一班", ja: "次のシフト", ko: "다음 근무", en: "Next shift") }
+    var noShift: String { value(zhHans: "暂无安排", zhHant: "暫無安排", ja: "予定なし", ko: "예정 없음", en: "No shift") }
+    var thisWeek: String { value(zhHans: "本周", zhHant: "本週", ja: "今週", ko: "이번 주", en: "This week") }
+    var vacationWindow: String { value(zhHans: "休假·近7天", zhHant: "休假·近7天", ja: "長期休暇・7日間", ko: "방학·최근 7일", en: "Vacation · 7 days") }
+    var shifts: String { value(zhHans: "个班次", zhHant: "個班次", ja: "件", ko: "건", en: "shifts") }
+    var openApp: String { value(zhHans: "打开 App 添加班次", zhHant: "打開 App 新增班次", ja: "Appでシフトを追加", ko: "앱에서 근무 추가", en: "Add a shift in the app") }
+    var notSynced: String { value(zhHans: "尚未同步", zhHant: "尚未同步", ja: "未同期", ko: "동기화 전", en: "Not synced") }
+    var openToSync: String { value(zhHans: "打开勤记即可同步", zhHant: "打開勤記即可同步", ja: "勤記を開くと同期します", ko: "앱을 열면 동기화됩니다", en: "Open the app to sync") }
+    var unavailable: String { value(zhHans: "暂时无法同步", zhHant: "暫時無法同步", ja: "同期できません", ko: "동기화할 수 없음", en: "Can't sync yet") }
+    var unavailableDetail: String { value(zhHans: "此测试版未开启小组件数据共享", zhHant: "此測試版未開啟小工具資料共享", ja: "このテスト版はウィジェットとのデータ共有がオフです", ko: "이 테스트 빌드는 위젯과 데이터를 공유하지 않습니다", en: "Data sharing with widgets is off in this test build") }
 
-    private func value(zhHans: String, zhHant: String, ja: String, en: String) -> String {
+    private func value(zhHans: String, zhHant: String, ja: String, ko: String, en: String) -> String {
         switch language {
         case "zh-Hans": zhHans
         case "zh-Hant": zhHant
         case "ja": ja
+        case "ko": ko
         default: en
         }
     }

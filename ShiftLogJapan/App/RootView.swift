@@ -28,7 +28,7 @@ struct RootView: View {
         }
         .background(Color(hex: "18385B").ignoresSafeArea())
         .tint(Color("AccentColor"))
-        .environment(\.locale, Locale(identifier: settings.first?.localeCode ?? Locale.current.identifier))
+        .environment(\.locale, appLocale)
         .environment(\.appRegion, settings.first?.region ?? .japan)
         .task {
             guard splashPhase == .initial else { return }
@@ -40,6 +40,14 @@ struct RootView: View {
                 }
             }
         }
+    }
+
+    /// Computed while the body is built, before any child view's body, so strings that
+    /// `AppLocalization.string(_:)` resolves outside the environment already use the new language.
+    private var appLocale: Locale {
+        let locale = Locale(identifier: settings.first?.localeCode ?? Locale.current.identifier)
+        if AppLocalization.currentLocale != locale { AppLocalization.currentLocale = locale }
+        return locale
     }
 }
 

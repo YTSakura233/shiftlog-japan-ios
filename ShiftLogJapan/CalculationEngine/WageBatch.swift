@@ -34,6 +34,8 @@ enum WageBatch {
     private struct Totals {
         var day: [String: Int] = [:]
         var week: [String: Int] = [:]
+        /// Rest-day and holiday minutes per workday.
+        var holidayWork: [String: Int] = [:]
     }
 
     /// Every shift paid from `source` whose start falls in `interval`, oldest first. Shifts earlier
@@ -136,6 +138,7 @@ enum WageBatch {
         var context = baseContext(job, data: data)
         context.priorDayMinutes = totals.day[dayKey(job.id, start, calendar)] ?? 0
         context.priorWeekMinutes = totals.week[weekKey(job.id, start, calendar)] ?? 0
+        context.priorHolidayWorkMinutes = totals.holidayWork[dayKey(job.id, start, calendar)] ?? 0
         return context
     }
 
@@ -143,6 +146,7 @@ enum WageBatch {
         switch region {
         case .japan: AppLocalization.string("premium.overtime", defaultValue: "Statutory overtime", locale: locale)
         case .chinaMainland: AppLocalization.string("premium.overtime.cn", defaultValue: "Extended hours (150%)", locale: locale)
+        case .korea: AppLocalization.string("premium.overtime.kr", defaultValue: "Extended work (+50%)", locale: locale)
         }
     }
 
@@ -150,11 +154,15 @@ enum WageBatch {
         switch region {
         case .japan: AppLocalization.string("premium.restDay", defaultValue: "Statutory rest day", locale: locale)
         case .chinaMainland: AppLocalization.string("premium.restDay.cn", defaultValue: "Rest day (200%)", locale: locale)
+        case .korea: AppLocalization.string("premium.restDay.kr", defaultValue: "Weekly holiday work", locale: locale)
         }
     }
 
     static func holidayName(locale: Locale, region: AppRegion = .japan) -> String {
-        AppLocalization.string("premium.statutoryHoliday.cn", defaultValue: "Statutory holiday (300%)", locale: locale)
+        switch region {
+        case .korea: AppLocalization.string("premium.statutoryHoliday.kr", defaultValue: "Public holiday work", locale: locale)
+        case .japan, .chinaMainland: AppLocalization.string("premium.statutoryHoliday.cn", defaultValue: "Statutory holiday (300%)", locale: locale)
+        }
     }
 
     // MARK: - Internals
@@ -167,6 +175,7 @@ enum WageBatch {
             var context = baseContext(item.job, data: data)
             context.priorDayMinutes = totals.day[day] ?? 0
             context.priorWeekMinutes = totals.week[week] ?? 0
+            context.priorHolidayWorkMinutes = totals.holidayWork[day] ?? 0
             overtime = context
         }
         guard let result = try? CalculationEngine.calculate(
@@ -184,6 +193,7 @@ enum WageBatch {
         if item.countsTowardsLimits {
             totals.day[day, default: 0] += result.countedDayMinutes
             totals.week[week, default: 0] += result.countedWeekMinutes
+            totals.holidayWork[day, default: 0] += result.restDayMinutes + result.holidayMinutes
         }
         return result
     }

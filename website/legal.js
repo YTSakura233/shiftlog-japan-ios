@@ -2,8 +2,8 @@
 // [data-lang-block] element so the pages still read in Chinese without JavaScript; this only shows one.
 // Shares the "shiftlog-language" key with script.js, so the choice carries between these pages and the home page.
 (() => {
-  const supported = ["zh", "ja", "en"];
-  const htmlLang = { zh: "zh-CN", ja: "ja-JP", en: "en" };
+  const supported = ["zh", "ja", "ko", "en"];
+  const htmlLang = { zh: "zh-CN", ja: "ja-JP", ko: "ko-KR", en: "en" };
   const root = document.documentElement;
   const description = document.querySelector('meta[name="description"]');
 
@@ -26,14 +26,14 @@
     button.addEventListener("click", () => setLanguage(button.dataset.lang));
   });
 
-  // ?lang=ja|en|zh wins (handy for per-locale App Store links), then the saved choice, then the browser.
+  // ?lang=ja|ko|en|zh wins (handy for per-locale App Store links), then the saved choice, then the browser.
   let initial = "zh";
   try {
     const requested = new URLSearchParams(window.location.search).get("lang");
     const browser = (navigator.language || "").toLowerCase();
     initial = (supported.includes(requested) && requested)
       || localStorage.getItem("shiftlog-language")
-      || (browser.startsWith("ja") ? "ja" : browser.startsWith("en") ? "en" : "zh");
+      || (browser.startsWith("ja") ? "ja" : browser.startsWith("ko") ? "ko" : browser.startsWith("en") ? "en" : "zh");
   } catch (_) {}
   setLanguage(initial);
 })();

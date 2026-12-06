@@ -15,12 +15,12 @@ enum EarningsRange: String, CaseIterable, Identifiable {
 
     func localizedTitle(locale: Locale) -> String {
         switch self {
-        case .day: String(localized: "range.day", defaultValue: "Day", locale: locale)
-        case .week: String(localized: "range.week", defaultValue: "Week", locale: locale)
-        case .month: String(localized: "range.month", defaultValue: "Month", locale: locale)
-        case .payPeriod: String(localized: "range.payPeriod", defaultValue: "Pay period", locale: locale)
-        case .year: String(localized: "range.year", defaultValue: "Year", locale: locale)
-        case .custom: String(localized: "range.custom", defaultValue: "Custom", locale: locale)
+        case .day: AppLocalization.string("range.day", defaultValue: "Day", locale: locale)
+        case .week: AppLocalization.string("range.week", defaultValue: "Week", locale: locale)
+        case .month: AppLocalization.string("range.month", defaultValue: "Month", locale: locale)
+        case .payPeriod: AppLocalization.string("range.payPeriod", defaultValue: "Pay period", locale: locale)
+        case .year: AppLocalization.string("range.year", defaultValue: "Year", locale: locale)
+        case .custom: AppLocalization.string("range.custom", defaultValue: "Custom", locale: locale)
         }
     }
 }
@@ -34,8 +34,8 @@ enum TimeSource: String, CaseIterable, Identifiable {
 
     func localizedTitle(locale: Locale) -> String {
         switch self {
-        case .scheduled: String(localized: "source.scheduled", defaultValue: "Scheduled", locale: locale)
-        case .actual: String(localized: "source.actual", defaultValue: "Actual", locale: locale)
+        case .scheduled: AppLocalization.string("source.scheduled", defaultValue: "Scheduled", locale: locale)
+        case .actual: AppLocalization.string("source.actual", defaultValue: "Actual", locale: locale)
         }
     }
 }
@@ -278,7 +278,7 @@ struct EarningsView: View {
                 HStack(spacing: 4) {
                     Text(EarningsRange.more.contains(range)
                          ? range.localizedTitle(locale: locale)
-                         : String(localized: "range.more", defaultValue: "More", locale: locale))
+                         : AppLocalization.string("range.more", defaultValue: "More", locale: locale))
                         .lineLimit(1)
                     Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
                 }
@@ -318,8 +318,37 @@ struct EarningsView: View {
                 HStack { earningMetric("earnings.labor", money(labor)); earningMetric("shift.transport", money(transport)); earningMetric("earnings.hours", DurationFormatter.string(minutes: minutes)) }
                 VStack(alignment: .leading, spacing: 8) { earningMetric("earnings.labor", money(labor)); earningMetric("shift.transport", money(transport)); earningMetric("earnings.hours", DurationFormatter.string(minutes: minutes)) }
             }
+            if (settings.first?.region ?? .japan).hasWeeklyHolidayAllowance, range != .day {
+                weeklyHolidayAllowance(total: total)
+            }
             Text("disclaimer.estimate").font(.caption).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading).appCard()
+    }
+
+    /// Korea's weekly holiday allowance (주휴수당) for the weeks ending in the range, shown beside the
+    /// total rather than in it: whether it is owed depends on attendance the app can't see.
+    @ViewBuilder private func weeklyHolidayAllowance(total: Decimal) -> some View {
+        let weeks = WageBatch.weeklyHolidayAllowances(batchData, interval: interval, source: source, jobID: selectedJobID)
+        let amount = weeks.reduce(Decimal.zero) { $0 + $1.amount }
+        Divider()
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("earnings.weeklyAllowance.kr").font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(money(amount)).font(.subheadline.bold().monospacedDigit())
+                    .accessibilityIdentifier("earnings.weeklyAllowance.amount")
+            }
+            if amount > 0 {
+                Text(String(
+                    format: AppLocalization.string("earnings.weeklyAllowance.withTotal.kr", defaultValue: "%1$d weeks · with the allowance: %2$@", locale: locale),
+                    locale: locale, weeks.count, money(total + amount)
+                ))
+                .font(.caption).foregroundStyle(.secondary)
+            }
+            Text("earnings.weeklyAllowance.note.kr").font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("earnings.weeklyAllowance")
     }
 
     private func earningMetric(_ key: String, _ value: String) -> some View {
@@ -343,9 +372,9 @@ struct EarningsView: View {
             Text("earnings.detail").font(.headline)
             ForEach(calculations, id: \.0.id) { shift, calc in
                 VStack(alignment: .leading, spacing: 5) {
-                    HStack { Text(jobs.first { $0.id == shift.jobID }?.displayName ?? String(localized: "job.unknown")); Spacer(); Text(money(calc.total)).font(.headline.monospacedDigit()) }
+                    HStack { Text(jobs.first { $0.id == shift.jobID }?.displayName ?? AppLocalization.string("job.unknown")); Spacer(); Text(money(calc.total)).font(.headline.monospacedDigit()) }
                     Text(shift.scheduledStart, format: .dateTime.month().day().hour().minute()).font(.subheadline)
-                    Text(String(format: String(localized: "earnings.breakdown"), money(calc.baseWage), money(calc.premiumWage), money(calc.transport))).font(.caption).foregroundStyle(.secondary)
+                    Text(String(format: AppLocalization.string("earnings.breakdown"), money(calc.baseWage), money(calc.premiumWage), money(calc.transport))).font(.caption).foregroundStyle(.secondary)
                     if !calc.appliedRuleNames.isEmpty { Label(calc.appliedRuleNames.map { PremiumRuleNames.display($0, locale: locale) }.formatted(.list(type: .and).locale(locale)), systemImage: "plus.forwardslash.minus").font(.caption).foregroundStyle(.secondary) }
                 }.padding(.vertical, 7)
                 Divider()
@@ -360,7 +389,7 @@ struct EarningsView: View {
             if visible.isEmpty { Text("payment.empty").foregroundStyle(.secondary) }
             ForEach(visible.prefix(6)) { payment in
                 HStack {
-                    VStack(alignment: .leading) { Text(jobs.first { $0.id == payment.jobID }?.displayName ?? String(localized: "job.unknown")); Text(payment.periodStart...payment.periodEnd).font(.caption).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading) { Text(jobs.first { $0.id == payment.jobID }?.displayName ?? AppLocalization.string("job.unknown")); Text(payment.periodStart...payment.periodEnd).font(.caption).foregroundStyle(.secondary) }
                     Spacer()
                     Text(payment.receivedAmount.map(money) ?? "—").font(.headline.monospacedDigit())
                 }.padding(.vertical, 5)
@@ -399,7 +428,7 @@ struct EarningsView: View {
         )
         let data = MonthlyReportService.render(report)
         guard !data.isEmpty else {
-            reportMessage = String(localized: "report.renderFailed")
+            reportMessage = AppLocalization.string("report.renderFailed")
             return
         }
         monthlyReportDocument = MonthlyReportDocument(data: data)
@@ -433,6 +462,8 @@ enum PaymentDeduction: String, CaseIterable, Identifiable, Hashable {
         }
         switch (region, self) {
         case (.chinaMainland, .incomeTax), (.chinaMainland, .employmentInsurance), (.chinaMainland, .healthInsurance), (.chinaMainland, .pension):
+            return region.key(base)
+        case (.korea, .incomeTax), (.korea, .employmentInsurance), (.korea, .healthInsurance), (.korea, .pension), (.korea, .residentTax):
             return region.key(base)
         default:
             return base
@@ -648,7 +679,7 @@ struct PaymentEditorView: View {
 
     private func save() {
         guard let jobID else {
-            issues = [FormIssue("payment.job.required", message: String(localized: "error.job.required"), fieldID: "payment.field.job")]
+            issues = [FormIssue("payment.job.required", message: AppLocalization.string("error.job.required"), fieldID: "payment.field.job")]
             return
         }
         let payment = Payment(jobID: jobID, periodStart: start, periodEnd: end)
@@ -670,6 +701,6 @@ struct PaymentEditorView: View {
         payment.notes = notes
         context.insert(payment)
         do { try context.save(); dismiss() }
-        catch { issues = [FormIssue("save.failed", message: String(format: String(localized: "error.save.failed"), error.localizedDescription))] }
+        catch { issues = [FormIssue("save.failed", message: String(format: AppLocalization.string("error.save.failed"), error.localizedDescription))] }
     }
 }

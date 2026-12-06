@@ -36,12 +36,34 @@ enum IncomeWallCatalog {
     /// When the mainland China thresholds were last compared with their sources.
     static let chinaCheckedAt = DateComponents(calendar: Calendar(identifier: .gregorian), year: 2026, month: 12, day: 1).date!
 
+    /// When the Korean thresholds were last compared with their sources.
+    static let koreaCheckedAt = DateComponents(calendar: Calendar(identifier: .gregorian), year: 2026, month: 12, day: 6).date!
+
     static func checkedAt(for region: AppRegion) -> Date {
         switch region {
         case .japan: checkedAt
         case .chinaMainland: chinaCheckedAt
+        case .korea: koreaCheckedAt
         }
     }
+
+    /// South Korea: the two yearly lines that decide whether a part-timer stays someone's
+    /// dependant. Both count gross taxable pay (총급여); non-taxable allowances such as meal
+    /// allowances up to the legal limit are left out, so these use income without transport.
+    static let korea: [IncomeWall] = [
+        IncomeWall(
+            id: "kr.dependent.5m", amount: 5_000_000, firstYear: 2016, lastYear: nil, basis: .taxableSalary,
+            titleKey: "wall.kr.dependent.title", detailKey: "wall.kr.dependent.detail",
+            source: "소득세법 제50조（기본공제: 연간 소득금액 100만원 이하, 근로소득만 있으면 총급여 500만원 이하）",
+            region: .korea
+        ),
+        IncomeWall(
+            id: "kr.health.20m", amount: 20_000_000, firstYear: 2022, lastYear: nil, basis: .taxableSalary,
+            titleKey: "wall.kr.health.title", detailKey: "wall.kr.health.detail",
+            source: "국민건강보험법 시행규칙 별표1의2（피부양자 소득요건: 연간 합산소득 2,000만원 이하）",
+            region: .korea
+        )
+    ]
 
     /// Mainland China: individual income tax on comprehensive income (综合所得: wages and fees for
     /// services together). Allowances paid in cash, commuting ones included, are taxable wages, so
@@ -109,7 +131,11 @@ enum IncomeWallCatalog {
     ]
 
     static func walls(for year: Int, region: AppRegion = .japan) -> [IncomeWall] {
-        let source = region == .japan ? all : china
+        let source: [IncomeWall] = switch region {
+        case .japan: all
+        case .chinaMainland: china
+        case .korea: korea
+        }
         return source.filter { $0.applies(to: year) }.sorted { $0.amount < $1.amount }
     }
 }

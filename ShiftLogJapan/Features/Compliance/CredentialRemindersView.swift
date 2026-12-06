@@ -44,7 +44,7 @@ struct CredentialRemindersView: View {
     @ViewBuilder private func dueBadge(_ date: Date) -> some View {
         let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()), to: Calendar.current.startOfDay(for: date)).day ?? 0
         if days < 0 { Text("credential.expired").font(.caption.bold()).foregroundStyle(Color.statusDanger) }
-        else if days <= 30 { Text(String(format: String(localized: "credential.daysLeft"), days)).font(.caption.bold()).foregroundStyle(Color.statusCaution) }
+        else if days <= 30 { Text(String(format: AppLocalization.string("credential.daysLeft"), days)).font(.caption.bold()).foregroundStyle(Color.statusCaution) }
     }
 }
 
@@ -80,7 +80,7 @@ private struct CredentialReminderEditor: View {
                 Toggle("credential.enabled", isOn: $enabled)
                 Section("credential.remindBefore") {
                     ForEach([90, 60, 30, 14, 7], id: \.self) { days in
-                        Toggle(String(format: String(localized: "credential.daysBefore"), days), isOn: Binding(
+                        Toggle(String(format: AppLocalization.string("credential.daysBefore"), days), isOn: Binding(
                             get: { reminderDays.contains(days) },
                             set: { selected in if selected { reminderDays.insert(days) } else { reminderDays.remove(days) } }
                         ))

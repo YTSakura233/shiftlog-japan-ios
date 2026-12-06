@@ -195,14 +195,17 @@ struct JobEditorView: View {
                         TextField("job.employer", text: $employer)
                         TextField("job.location", text: $location)
                         TextField("job.address", text: $address)
-                        Picker(region.text("job.prefecture"), selection: $prefectureCode) {
-                            Text("common.choose").tag("")
-                            ForEach(subdivisionChoices) { prefecture in
-                                Text(prefecture.localizedName(locale: locale)).tag(prefecture.code)
+                        // Korea has one national minimum wage: nothing to choose.
+                        if subdivisionChoices.count > 1 {
+                            Picker(region.text("job.prefecture"), selection: $prefectureCode) {
+                                Text("common.choose").tag("")
+                                ForEach(subdivisionChoices) { prefecture in
+                                    Text(prefecture.localizedName(locale: locale)).tag(prefecture.code)
+                                }
                             }
+                            .accessibilityIdentifier("job.prefecture")
+                            .onChange(of: prefectureCode) { _, _ in minimumWageTier = 1 }
                         }
-                        .accessibilityIdentifier("job.prefecture")
-                        .onChange(of: prefectureCode) { _, _ in minimumWageTier = 1 }
                         let bands = MinimumWageCatalog().tiers(prefectureCode: prefectureCode)
                         if bands.count > 1 {
                             Picker("minimumWage.tier", selection: $minimumWageTier) {
@@ -237,12 +240,12 @@ struct JobEditorView: View {
                                 .multilineTextAlignment(.trailing)
                                 .accessibilityLabel("job.hourly")
                                 .accessibilityIdentifier(FieldID.wage)
-                            Text(String(format: String(localized: "job.hourly.unit.format"), currencyCode))
+                            Text(String(format: AppLocalization.string("job.hourly.unit.format"), currencyCode))
                                 .foregroundStyle(.secondary)
                         }
                         if let issue = issue(for: FieldID.wage) { InlineFieldError(message: issue.message) }
                         minimumWageNotice
-                        Toggle("job.deepNight", isOn: $deepNightPremium)
+                        Toggle(region.text("job.deepNight"), isOn: $deepNightPremium)
                         Toggle(isOn: $statutoryOvertime) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("job.statutoryOvertime")
@@ -387,13 +390,14 @@ struct JobEditorView: View {
                     // premium are Japanese rules; Chinese part-time work is mostly flat hourly pay.
                     statutoryOvertime = region.statutoryOvertimeOnForNewJobs
                     deepNightPremium = region.deepNightPremiumOnForNewJobs
-                    if region == .chinaMainland { restWeekday = StatutoryRestDay.nationalCalendar }
+                    restWeekday = region.defaultRestWeekdayForNewJobs
+                    prefectureCode = MinimumWageCatalog.effectiveCode(prefectureCode, region: region)
                     hourlyText = WageInputParser.format(region.sampleHourlyWage, currencyCode: currencyCode, locale: locale)
                 }
                 if let job {
                     let current = ModelAdapters.wageRate(for: job.id, on: Date(), rates: rates)
                     hourlyText = WageInputParser.format(current, currencyCode: currencyCode, locale: locale)
-                    deepNightPremium = rules.contains { $0.jobID == job.id && $0.name == PremiumRuleNames.deepNight && $0.enabled && $0.effectiveTo == nil }
+                    deepNightPremium = rules.contains { $0.jobID == job.id && PremiumRuleNames.nightPremiums.contains($0.name) && $0.enabled && $0.effectiveTo == nil }
                     if let holiday = rules.first(where: { $0.jobID == job.id && $0.kind == .holiday && $0.enabled && $0.effectiveTo == nil }) {
                         holidayPremium = true
                         holidayPercent = NSDecimalNumber(decimal: holiday.percentage * 100).intValue
@@ -435,7 +439,7 @@ struct JobEditorView: View {
         wageFieldFocused = false
         var problems: [FormIssue] = []
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            problems.append(FormIssue("job.name.required", message: String(localized: "error.job.name.required"), fieldID: FieldID.name))
+            problems.append(FormIssue("job.name.required", message: AppLocalization.string("error.job.name.required"), fieldID: FieldID.name))
         }
         let amount: Decimal
         do { amount = try WageInputParser.parse(hourlyText, currencyCode: currencyCode) }
@@ -453,9 +457,9 @@ struct JobEditorView: View {
 
     private func wageErrorMessage(_ error: Error) -> String {
         switch error as? WageInputError {
-        case .empty: String(localized: "error.job.wage.required")
-        case .nonPositive: String(localized: "error.job.wage.positive")
-        default: String(localized: "error.job.wage.invalid")
+        case .empty: AppLocalization.string("error.job.wage.required")
+        case .nonPositive: AppLocalization.string("error.job.wage.positive")
+        default: AppLocalization.string("error.job.wage.invalid")
         }
     }
 
@@ -481,7 +485,7 @@ struct JobEditorView: View {
 
     /// The currency the minimum wage table is in: the saved place's region, else the app's.
     private var minimumWageCurrency: String {
-        (MinimumWageCatalog.subdivision(code: prefectureCode)?.region ?? region).defaultCurrencyCode
+        (MinimumWageCatalog.subdivision(code: MinimumWageCatalog.effectiveCode(prefectureCode, region: region))?.region ?? region).defaultCurrencyCode
     }
 
     @ViewBuilder private var minimumWageNotice: some View {
@@ -493,7 +497,7 @@ struct JobEditorView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         } else if let amount = try? WageInputParser.parse(hourlyText, currencyCode: currencyCode) {
-            switch MinimumWageCatalog().assess(prefectureCode: prefectureCode, tier: minimumWageTier, hourlyAmount: amount, on: Date()) {
+            switch MinimumWageCatalog().assess(prefectureCode: MinimumWageCatalog.effectiveCode(prefectureCode, region: region), tier: minimumWageTier, hourlyAmount: amount, on: Date()) {
             case .missingPrefecture:
                 Label(region.text("minimumWage.selectPrefecture"), systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
             case .unavailable:
@@ -505,13 +509,13 @@ struct JobEditorView: View {
                 }.font(.caption).foregroundStyle(Color.statusCaution)
             case .below(let record):
                 VStack(alignment: .leading, spacing: 4) {
-                    Label(String(format: String(localized: "minimumWage.below"), money(record.hourlyAmount)), systemImage: "exclamationmark.triangle.fill")
+                    Label(String(format: AppLocalization.string("minimumWage.below"), money(record.hourlyAmount)), systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Color.statusDanger)
                     minimumWageSourceDate(record)
                 }.font(.caption)
             case .compliant(let record):
                 VStack(alignment: .leading, spacing: 4) {
-                    Label(String(format: String(localized: "minimumWage.reference"), money(record.hourlyAmount)), systemImage: "checkmark.circle")
+                    Label(String(format: AppLocalization.string("minimumWage.reference"), money(record.hourlyAmount)), systemImage: "checkmark.circle")
                     minimumWageSourceDate(record)
                 }.font(.caption).foregroundStyle(.secondary)
             }
@@ -572,19 +576,22 @@ struct JobEditorView: View {
             context.insert(WageRate(jobID: target.id, hourlyAmount: hourlyAmount))
         }
 
-        let deepNight = rules.first { $0.jobID == target.id && $0.name == PremiumRuleNames.deepNight && $0.effectiveTo == nil }
+        // The night premium is the region's (Japan 22:00–5:00 at 25%, Korea 22:00–6:00 at 50%). A rule
+        // left from another region is closed rather than kept, so the two never add up.
+        let night = region.nightPremium
+        let openNightRules = rules.filter { $0.jobID == target.id && PremiumRuleNames.nightPremiums.contains($0.name) && $0.effectiveTo == nil }
+        let now = Date()
+        for rule in openNightRules where !deepNightPremium || rule.name != night.name { rule.effectiveTo = now }
         if deepNightPremium {
-            if let deepNight { deepNight.enabled = true }
+            if let current = openNightRules.first(where: { $0.name == night.name }) { current.enabled = true }
             else {
-                let rule = PremiumRule(jobID: target.id, name: PremiumRuleNames.deepNight, percentage: Decimal(string: "0.25")!)
-                rule.startMinutesFromMidnight = 22 * 60
-                rule.endMinutesFromMidnight = 5 * 60
+                let rule = PremiumRule(jobID: target.id, name: night.name, percentage: night.rate)
+                rule.startMinutesFromMidnight = night.startMinutes
+                rule.endMinutesFromMidnight = night.endMinutes
                 rule.stackable = true
                 rule.priority = 100
                 context.insert(rule)
             }
-        } else {
-            deepNight?.effectiveTo = Date()
         }
 
         // Holiday premium: one open-ended rule per job. A changed percentage closes the old rule and
@@ -613,7 +620,7 @@ struct JobEditorView: View {
             schedulePayReminder(for: target)
             dismiss()
         }
-        catch { present([FormIssue("save.failed", message: String(format: String(localized: "error.save.failed"), error.localizedDescription))]) }
+        catch { present([FormIssue("save.failed", message: String(format: AppLocalization.string("error.save.failed"), error.localizedDescription))]) }
     }
 
     private func schedulePayReminder(for job: Job) {

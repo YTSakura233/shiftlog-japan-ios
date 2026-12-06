@@ -80,6 +80,9 @@ struct WageCalculation: Equatable, Sendable {
 /// - Mainland China (劳动法 第四十四条): at least 150% of pay for extended hours (over 8 hours a
 ///   day or 40 a week under the standard hours system), 200% on rest days when no time off in lieu
 ///   is given, 300% on statutory holidays. As premiums: 50%, 100% and 200%.
+/// - South Korea (근로기준법 제56조, workplaces with five or more employees): 50% for extended
+///   work (over 8 hours a day or 40 a week), 50% for holiday work up to 8 hours a day and 100%
+///   beyond, both on the weekly paid holiday (주휴일) and on public holidays.
 struct StatutoryOvertimeRules: Equatable, Sendable {
     let region: AppRegion
     let dailyLimitMinutes: Int
@@ -88,6 +91,10 @@ struct StatutoryOvertimeRules: Equatable, Sendable {
     let restDayRate: Decimal
     /// Extra pay for work on a statutory holiday, or nil where the law sets none.
     let holidayRate: Decimal?
+    /// Rest-day and holiday work beyond this many minutes in a day is paid at
+    /// `longHolidayWorkRate` instead (Korea: 8 hours). Nil where the rate doesn't change.
+    var longHolidayWorkAfterMinutes: Int? = nil
+    var longHolidayWorkRate: Decimal? = nil
 
     static let japan = StatutoryOvertimeRules(
         region: .japan, dailyLimitMinutes: 8 * 60, weeklyLimitMinutes: 40 * 60,
@@ -97,6 +104,18 @@ struct StatutoryOvertimeRules: Equatable, Sendable {
         region: .chinaMainland, dailyLimitMinutes: 8 * 60, weeklyLimitMinutes: 40 * 60,
         overtimeRate: Decimal(string: "0.5")!, restDayRate: 1, holidayRate: 2
     )
+    static let korea = StatutoryOvertimeRules(
+        region: .korea, dailyLimitMinutes: 8 * 60, weeklyLimitMinutes: 40 * 60,
+        overtimeRate: Decimal(string: "0.5")!, restDayRate: Decimal(string: "0.5")!, holidayRate: Decimal(string: "0.5")!,
+        longHolidayWorkAfterMinutes: 8 * 60, longHolidayWorkRate: 1
+    )
+
+    /// The rate for one minute of rest-day or holiday work, after `priorMinutes` of such work
+    /// earlier the same day.
+    func holidayWorkRate(_ base: Decimal, priorMinutes: Int) -> Decimal {
+        if let after = longHolidayWorkAfterMinutes, let long = longHolidayWorkRate, priorMinutes >= after { return long }
+        return base
+    }
 }
 
 /// Values of `Job.statutoryRestWeekday` beyond the weekdays 1–7.
@@ -120,6 +139,9 @@ struct StatutoryOvertimeContext: Equatable, Sendable {
     var priorDayMinutes = 0
     /// Minutes already counted in this shift's week.
     var priorWeekMinutes = 0
+    /// Rest-day and holiday minutes already worked on this shift's workday, for rates that rise
+    /// after 8 hours of holiday work (Korea).
+    var priorHolidayWorkMinutes = 0
     /// Rest-day weekday, 1 (Sunday) to 7, or nil when none is set.
     var restWeekday: Int?
     var overtimeName = "Overtime"
@@ -144,10 +166,10 @@ enum CalculationError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .endNotAfterStart: return String(localized: "error.shift.end")
-        case .shiftTooLong: return String(localized: "error.shift.tooLong")
-        case .breakOutsideShift: return String(localized: "error.break.outside")
-        case .overlappingBreaks: return String(localized: "error.break.overlap")
+        case .endNotAfterStart: return AppLocalization.string("error.shift.end")
+        case .shiftTooLong: return AppLocalization.string("error.shift.tooLong")
+        case .breakOutsideShift: return AppLocalization.string("error.break.outside")
+        case .overlappingBreaks: return AppLocalization.string("error.break.overlap")
         }
     }
 }
@@ -216,13 +238,14 @@ enum CalculationEngine {
                 paidMinutesLeft -= 1
                 if let overtime {
                     let rules = overtime.rules
+                    let holidayWorkSoFar = overtime.priorHolidayWorkMinutes + holidayMinutes + restDayMinutes
                     if let holidayRate = rules.holidayRate, rules.region.isPublicHoliday(cursor) {
-                        premium += minuteRate * holidayRate
+                        premium += minuteRate * rules.holidayWorkRate(holidayRate, priorMinutes: holidayWorkSoFar)
                         holidayMinutes += 1
                         counts[overtime.holidayName, default: 0] += 1
                         rulesApplied.insert(overtime.holidayName)
                     } else if overtime.isRestDay(cursor, calendar: calendar) {
-                        premium += minuteRate * rules.restDayRate
+                        premium += minuteRate * rules.holidayWorkRate(rules.restDayRate, priorMinutes: holidayWorkSoFar)
                         restDayMinutes += 1
                         counts[overtime.restDayName, default: 0] += 1
                         rulesApplied.insert(overtime.restDayName)

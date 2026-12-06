@@ -95,7 +95,7 @@ struct DocumentLibraryView: View {
     }
 
     private func jobName(_ id: UUID?) -> String {
-        jobs.first(where: { $0.id == id })?.displayName ?? String(localized: "job.unknown")
+        jobs.first(where: { $0.id == id })?.displayName ?? AppLocalization.string("job.unknown")
     }
 
     private func addDocument(data: Data, originalName: String, contentType: UTType) throws {
@@ -145,7 +145,7 @@ private struct DocumentDetailView: View {
                     document.recognizedText = recognizedText
                     document.updatedAt = Date()
                     if context.saveReportingFailure(locale: locale) {
-                        message = String(localized: "document.ocr.saved")
+                        message = AppLocalization.string("document.ocr.saved")
                     }
                 }
             }
@@ -177,7 +177,7 @@ private struct DocumentDetailView: View {
                 recognizedText = try await Task.detached(priority: .userInitiated) {
                     try DeviceOCRService.recognizeText(at: url)
                 }.value
-                if recognizedText.isEmpty { message = String(localized: "document.ocr.empty") }
+                if recognizedText.isEmpty { message = AppLocalization.string("document.ocr.empty") }
             } catch { message = error.localizedDescription }
         }
     }
@@ -192,7 +192,7 @@ struct SensitiveAccessGate: View {
         ContentUnavailableView {
             Label("privacy.locked", systemImage: "lock.shield")
         } description: {
-            Text(message ?? String(localized: "privacy.locked.description"))
+            Text(message ?? AppLocalization.string("privacy.locked.description"))
         } actions: {
             Button("privacy.unlock") { authenticate() }.buttonStyle(.borderedProminent).disabled(authenticating)
         }
@@ -206,7 +206,7 @@ struct SensitiveAccessGate: View {
                 let context = LAContext()
                 var error: NSError?
                 guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { throw error ?? LAError(.biometryNotAvailable) }
-                if try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: String(localized: "privacy.unlock.reason")) { onUnlock() }
+                if try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: AppLocalization.string("privacy.unlock.reason")) { onUnlock() }
             } catch { message = error.localizedDescription }
         }
     }

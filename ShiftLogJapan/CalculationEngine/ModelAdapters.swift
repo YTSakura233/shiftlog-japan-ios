@@ -92,11 +92,17 @@ enum ModelAdapters {
 /// job is edited; these are their names as shown to the user.
 enum PremiumRuleNames {
     static let deepNight = "Deep Night 22:00–05:00"
+    /// Korea's night work premium (야간근로 가산, 22:00–06:00, 50%).
+    static let koreanNight = "Night 22:00–06:00"
     static let holiday = "Holiday"
+
+    /// Every built-in night premium, whichever region created it.
+    static let nightPremiums: Set<String> = [deepNight, koreanNight]
 
     static func display(_ name: String, locale: Locale) -> String {
         switch name {
         case deepNight: AppLocalization.string("premium.deepNight", defaultValue: "Late night 22:00–05:00", locale: locale)
+        case koreanNight: AppLocalization.string("premium.night.kr", defaultValue: "Night work 22:00–06:00 (50%)", locale: locale)
         case holiday: AppLocalization.string("premium.holiday", defaultValue: "Public holiday", locale: locale)
         default: name
         }

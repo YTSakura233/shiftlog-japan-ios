@@ -5,7 +5,7 @@ import Vision
 
 enum DocumentFileError: LocalizedError {
     case tooLarge
-    var errorDescription: String? { String(localized: "document.error.tooLarge") }
+    var errorDescription: String? { AppLocalization.string("document.error.tooLarge") }
 }
 
 enum DocumentFileStore {
@@ -44,7 +44,7 @@ enum DeviceOCRService {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
-        request.recognitionLanguages = ["ja-JP", "zh-Hans", "zh-Hant", "en-US"]
+        request.recognitionLanguages = ["ja-JP", "zh-Hans", "zh-Hant", "ko-KR", "en-US"]
 
         if url.pathExtension.lowercased() == "pdf" {
             guard let document = PDFDocument(url: url), let page = document.page(at: 0) else {
@@ -71,7 +71,7 @@ extension DeviceOCRService {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
-        request.recognitionLanguages = ["ja-JP", "zh-Hans", "zh-Hant", "en-US"]
+        request.recognitionLanguages = ["ja-JP", "zh-Hans", "zh-Hant", "ko-KR", "en-US"]
         try VNImageRequestHandler(data: imageData, options: [:]).perform([request])
         let pieces = (request.results ?? []).compactMap { observation -> OCRPiece? in
             guard let text = observation.topCandidates(1).first?.string else { return nil }

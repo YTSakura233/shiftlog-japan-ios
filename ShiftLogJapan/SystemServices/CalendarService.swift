@@ -5,8 +5,8 @@ enum CalendarSyncError: LocalizedError {
     case denied, calendarUnavailable
     var errorDescription: String? {
         switch self {
-        case .denied: String(localized: "calendar.permission.denied")
-        case .calendarUnavailable: String(localized: "calendar.unavailable")
+        case .denied: AppLocalization.string("calendar.permission.denied")
+        case .calendarUnavailable: AppLocalization.string("calendar.unavailable")
         }
     }
 }

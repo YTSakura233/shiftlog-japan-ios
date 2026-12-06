@@ -1,0 +1,6 @@
+"widget.displayName" = "勤记 근무표";
+"widget.description" = "다음 근무와 이번 주 예정 근무시간을 봅니다.";
+"activity.onShift" = "근무 중";
+"activity.plannedEnd" = "%@ 종료 예정";
+"control.clock.title" = "출근/퇴근";
+"control.clock.description" = "勤记를 열어 출근하거나, 근무 중이면 퇴근합니다.";

@@ -59,7 +59,7 @@ private struct VacationPeriodRow: View {
                 .foregroundStyle(Color.statusCaution)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 4) {
-                Text(period.name.isEmpty ? String(localized: "vacation.defaultName") : period.name)
+                Text(period.name.isEmpty ? AppLocalization.string("vacation.defaultName") : period.name)
                     .font(.headline)
                 Text(dateRange)
                     .font(.subheadline)
@@ -159,7 +159,7 @@ private struct VacationPeriodEditorView: View {
         let normalizedStart = calendar.startOfDay(for: startDate)
         let normalizedEnd = calendar.startOfDay(for: endDate)
         guard normalizedEnd >= normalizedStart else {
-            errorMessage = String(localized: "vacation.error.range")
+            errorMessage = AppLocalization.string("vacation.error.range")
             return
         }
         let proposedEnd = calendar.date(byAdding: .day, value: 1, to: normalizedEnd) ?? normalizedEnd
@@ -171,7 +171,7 @@ private struct VacationPeriodEditorView: View {
             return normalizedStart < otherEnd && proposedEnd > otherStart
         }
         guard !hasOverlap else {
-            errorMessage = String(localized: "vacation.error.overlap")
+            errorMessage = AppLocalization.string("vacation.error.overlap")
             return
         }
 
@@ -191,7 +191,7 @@ private struct VacationPeriodEditorView: View {
             try context.save()
             dismiss()
         } catch {
-            errorMessage = String(format: String(localized: "error.save.failed"), error.localizedDescription)
+            errorMessage = String(format: AppLocalization.string("error.save.failed"), error.localizedDescription)
         }
     }
 }

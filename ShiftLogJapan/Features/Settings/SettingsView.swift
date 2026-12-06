@@ -129,8 +129,8 @@ struct SettingsView: View {
                     Button { importing = true } label: { Label("settings.backup.restore", systemImage: "square.and.arrow.down") }
                     Button { exportCSV() } label: { Label("settings.csv", systemImage: "tablecells") }
                     Button {
-                        do { try DemoDataService.load(into: context); message = String(localized: "demo.loaded") }
-                        catch { context.rollback(); message = String(format: String(localized: "error.save.failed"), error.localizedDescription) }
+                        do { try DemoDataService.load(into: context); message = AppLocalization.string("demo.loaded") }
+                        catch { context.rollback(); message = String(format: AppLocalization.string("error.save.failed"), error.localizedDescription) }
                     } label: { Label("settings.demo.load", systemImage: "sparkles") }
                     Button("settings.deleteAll", role: .destructive) { showingDeleteAll = true }
                 }
@@ -157,7 +157,7 @@ struct SettingsView: View {
             .navigationTitle("tab.me")
             .fileExporter(isPresented: $exporting, document: exportDocument, contentType: exportType, defaultFilename: exportName) { result in if case .failure(let error) = result { message = error.localizedDescription } }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
-                do { let url = try result.get(); guard url.startAccessingSecurityScopedResource() else { throw CocoaError(.fileReadNoPermission) }; defer { url.stopAccessingSecurityScopedResource() }; try BackupRestoreService.restore(BackupService.decode(Data(contentsOf: url)), into: context); NotificationRescheduler.replaceAll(from: context); message = String(localized: "backup.restored") }
+                do { let url = try result.get(); guard url.startAccessingSecurityScopedResource() else { throw CocoaError(.fileReadNoPermission) }; defer { url.stopAccessingSecurityScopedResource() }; try BackupRestoreService.restore(BackupService.decode(Data(contentsOf: url)), into: context); NotificationRescheduler.replaceAll(from: context); message = AppLocalization.string("backup.restored") }
                 catch { message = BackupRestoreService.message(for: error, locale: locale) }
             }
             .alert("common.notice", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("common.ok") { message = nil } } message: { Text(message ?? "") }
@@ -286,7 +286,7 @@ struct SettingsView: View {
                 do { shift.calendarEventID = try await CalendarService.shared.upsert(shift: shift, job: job); synced += 1 } catch { message = error.localizedDescription; return }
             }
             guard context.saveReportingFailure(locale: locale) else { return }
-            message = String(format: String(localized: "calendar.synced.count"), synced)
+            message = String(format: AppLocalization.string("calendar.synced.count"), synced)
         }
     }
 

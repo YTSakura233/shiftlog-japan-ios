@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f4f3ee">
-  <meta name="description" content="勤记：为留学生、兼职和排班工作者设计的本地优先班次、工时与多币种工资管理 App，支持日本和中国大陆的节假日与工资规则。">
+  <meta name="description" content="勤记：为留学生、兼职和排班工作者设计的本地优先班次、工时与多币种工资管理 App，支持日本、中国大陆和韩国的节假日与工资规则。">
   <meta property="og:title" content="勤记 · 排班、工时与收入记录">
   <meta property="og:description" content="多份工作，一本清楚的账。班次、工资和每周工时，安心放在一个地方。">
   <meta property="og:type" content="website">
@@ -42,6 +42,7 @@
         <div class="language-switcher" aria-label="Language">
           <button type="button" data-lang="zh" aria-pressed="true">中</button>
           <button type="button" data-lang="ja" aria-pressed="false">日</button>
+          <button type="button" data-lang="ko" aria-pressed="false">한</button>
           <button type="button" data-lang="en" aria-pressed="false">EN</button>
         </div>
       </nav>
@@ -54,9 +55,9 @@
       <div class="hero-glow hero-glow-two"></div>
       <div class="shell hero-grid">
         <div class="hero-copy reveal">
-          <div class="eyebrow"><span class="live-dot"></span><span data-i18n="eyebrow">为在日本和中国大陆工作的你而做</span></div>
+          <div class="eyebrow"><span class="live-dot"></span><span data-i18n="eyebrow">为在日本、中国大陆和韩国工作的你而做</span></div>
           <h1 data-i18n="heroTitle">多份工作，<br>一本清楚的账。</h1>
-          <p class="hero-lead" data-i18n="heroLead">把班次、工资和每周工时，安心放在一个地方。为留学生、兼职和排班工作者设计，支持日本和中国大陆的节假日与工资规则。</p>
+          <p class="hero-lead" data-i18n="heroLead">把班次、工资和每周工时，安心放在一个地方。为留学生、兼职和排班工作者设计，支持日本、中国大陆和韩国的节假日与工资规则。</p>
           <div class="hero-actions">
             <a class="button button-primary" href="#download">
               <span class="button-icon" aria-hidden="true">
@@ -71,7 +72,7 @@
           </div>
           <ul class="trust-row" aria-label="产品特点">
             <li><span class="check">✓</span><span data-i18n="trustLocal">数据本地保存</span></li>
-            <li><span class="check">✓</span><span data-i18n="trustLanguages">简・繁・日・英四语</span></li>
+            <li><span class="check">✓</span><span data-i18n="trustLanguages">简・繁・日・韩・英五语</span></li>
             <li><span class="check">✓</span><span data-i18n="trustNoAccount">无需注册账号</span></li>
           </ul>
         </div>
@@ -179,6 +180,50 @@
               <div class="doc doc-two"><span>雇用契約</span><i></i><i></i><i></i></div>
               <div class="lock-mark">⌁</div>
             </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="updates section" id="korea" aria-labelledby="korea-title">
+      <div class="shell">
+        <div class="section-heading reveal">
+          <div>
+            <p class="section-kicker" data-i18n="koreaKicker">Ver. 27.2.0 新增</p>
+            <h2 id="korea-title" data-i18n="koreaTitle">现在也支持<br>韩国。</h2>
+          </div>
+          <p data-i18n="koreaIntro">勤记加入了韩国的公休日、法定加算、周休津贴和最低工资规则，并新增韩语界面，面向在韩国打工的学生、兼职和排班工作者。规则资料同样随 App 打包，离线运行。</p>
+        </div>
+        <div class="update-grid">
+          <article class="update-card reveal">
+            <span class="update-icon" aria-hidden="true">한</span>
+            <h3 data-i18n="k1Title">韩语界面与工作地区</h3>
+            <p data-i18n="k1Body">App、小组件、通知和快捷指令都支持韩语。选择韩国后，留学生每周 25 小时、语学研修生 20 小时等上限默认值随之给出，可以按自己的许可随时修改。</p>
+          </article>
+          <article class="update-card reveal">
+            <span class="update-icon" aria-hidden="true">休</span>
+            <h3 data-i18n="k2Title">公休日与代休日</h3>
+            <p data-i18n="k2Body">新年、春节（설날）、中秋（추석）等公休日在设备上计算，农历节日按韩国历法；代休日（대체공휴일）按法规自动推算，已公布的选举日和临时公休日也已收录。</p>
+          </article>
+          <article class="update-card reveal">
+            <span class="update-icon" aria-hidden="true">+50</span>
+            <h3 data-i18n="k3Title">法定加算（5 人以上事业场）</h3>
+            <p data-i18n="k3Body">按劳动基准法第五十六条估算：每天超过 8 小时或每周超过 40 小时的延长劳动、22:00–06:00 的夜间劳动各加 50%；休日劳动 8 小时以内加 50%，超出部分加 100%。不足 5 人的事业场可以关闭。</p>
+          </article>
+          <article class="update-card reveal">
+            <span class="update-icon" aria-hidden="true">주</span>
+            <h3 data-i18n="k4Title">周休津贴（주휴수당）</h3>
+            <p data-i18n="k4Body">一周所定劳动时间达到 15 小时，按“工时 ÷ 40 × 8 小时 × 时薪”（最多 8 小时）按工作分别估算，在收入页单独列出；因为还需满勤等条件，不计入合计。</p>
+          </article>
+          <article class="update-card reveal">
+            <span class="update-icon" aria-hidden="true">₩</span>
+            <h3 data-i18n="k5Title">最低工资</h3>
+            <p data-i18n="k5Body">收录雇佣劳动部公布的 2024–2027 年全国最低工资（2026 年时薪 10,320 韩元，2027 年 10,700 韩元），时薪低于当年标准时提示。</p>
+          </article>
+          <article class="update-card reveal">
+            <span class="update-icon" aria-hidden="true">세</span>
+            <h3 data-i18n="k6Title">年收入基准与工资单</h3>
+            <p data-i18n="k6Body">对照扶养家属扣除的年收入 500 万韩元和健康保险被扶养人的 2,000 万韩元；记录工资时可分项填写所得税、地方所得税和四大保险，也能识别韩文工资单和排班表。</p>
           </article>
         </div>
       </div>
@@ -331,6 +376,14 @@
             <span data-i18n="screen8">省份与最低工资档位</span>
             <img src="assets/08-china-minimum-wage-zh.png" alt="勤记工作设置中的省份与最低工资档位" loading="lazy" width="1206" height="2622">
           </button>
+          <button class="screenshot-card" type="button" data-image="assets/09-korea-calendar-ko.png" data-alt="韩国公休日日历">
+            <span data-i18n="screen9">韩国公休日日历</span>
+            <img src="assets/09-korea-calendar-ko.png" alt="勤记韩语日历，标出韩国公休日" loading="lazy" width="1206" height="2622">
+          </button>
+          <button class="screenshot-card" type="button" data-image="assets/10-korea-earnings-ko.png" data-alt="周休津贴估算">
+            <span data-i18n="screen10">周休津贴估算</span>
+            <img src="assets/10-korea-earnings-ko.png" alt="勤记韩语收入页，单独列出周休津贴" loading="lazy" width="1206" height="2622">
+          </button>
         </div>
         <p class="drag-hint" data-i18n="dragHint">横向滑动查看更多 · 点击放大</p>
       </div>
@@ -340,12 +393,12 @@
       <div class="shell language-panel reveal">
         <div>
           <p class="section-kicker" data-i18n="languageKicker">语言和币种，由你决定</p>
-          <h2 id="languages-title" data-i18n="languageTitle">简体中文 · 繁體中文<br>日本語 · English</h2>
+          <h2 id="languages-title" data-i18n="languageTitle">简体中文 · 繁體中文<br>日本語 · 한국어 · English</h2>
           <div class="currency-cloud" aria-label="Supported currency examples">
             <span>JPY</span><span>CNY</span><span>USD</span><span>EUR</span><span>KRW</span><span>TWD</span><span>HKD</span><span>GBP</span><span>＋</span>
           </div>
         </div>
-        <p data-i18n="languageBody">App 界面支持四种语言，并可搜索选择常用及更多 ISO 币种。修改后，工资、收入、日历详情和 PDF 月报都会使用新币种显示；已有金额不会被擅自按汇率换算。</p>
+        <p data-i18n="languageBody">App 界面支持五种语言，并可搜索选择常用及更多 ISO 币种。修改后，工资、收入、日历详情和 PDF 月报都会使用新币种显示；已有金额不会被擅自按汇率换算。</p>
       </div>
     </section>
 
@@ -404,7 +457,7 @@
     </div>
     <div class="shell footer-bottom">
       <span>© <span data-year></span> 勤记</span>
-      <span data-i18n="madeFor">为在日本和中国大陆的生活与工作而做。</span>
+      <span data-i18n="madeFor">为在日本、中国大陆和韩国的生活与工作而做。</span>
     </div>
   </footer>
 

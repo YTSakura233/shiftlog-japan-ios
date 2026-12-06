@@ -1,9 +1,11 @@
 import Foundation
+import Synchronization
 
 enum AppLanguage: String, CaseIterable, Identifiable {
     case simplifiedChinese = "zh-Hans"
     case traditionalChinese = "zh-Hant"
     case japanese = "ja"
+    case korean = "ko"
     case english = "en"
 
     var id: String { rawValue }
@@ -13,6 +15,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         case .simplifiedChinese: "简体中文"
         case .traditionalChinese: "繁體中文"
         case .japanese: "日本語"
+        case .korean: "한국어"
         case .english: "English"
         }
     }
@@ -24,11 +27,26 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         }
         if identifier.hasPrefix("zh") { return .simplifiedChinese }
         if identifier.hasPrefix("ja") { return .japanese }
+        if identifier.hasPrefix("ko") { return .korean }
         return .english
     }
 }
 
 enum AppLocalization {
+    private static let current = Mutex<Locale>(.current)
+
+    /// The in-app language. `RootView` keeps it in step with `UserSettings.localeCode`, so code
+    /// outside a view's environment (error messages, alerts) follows the app's language rather
+    /// than the system's, which `String(localized:)` would use.
+    static var currentLocale: Locale {
+        get { current.withLock { $0 } }
+        set { current.withLock { $0 = newValue } }
+    }
+
+    static func string(_ key: String) -> String {
+        string(key, defaultValue: key, locale: currentLocale)
+    }
+
     static func string(_ key: String, defaultValue: String, locale: Locale) -> String {
         let resource = supportedResource(for: locale)
         guard
@@ -47,6 +65,7 @@ enum AppLocalization {
         }
         if identifier.hasPrefix("zh") { return "zh-Hans" }
         if identifier.hasPrefix("ja") { return "ja" }
+        if identifier.hasPrefix("ko") { return "ko" }
         return "en"
     }
 }

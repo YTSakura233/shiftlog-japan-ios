@@ -10,10 +10,10 @@ enum CalendarDisplay: String, CaseIterable, Identifiable {
     }
     func localizedTitle(locale: Locale) -> String {
         switch self {
-        case .month: String(localized: "calendar.month", defaultValue: "Month", locale: locale)
-        case .week: String(localized: "calendar.week", defaultValue: "Week", locale: locale)
-        case .day: String(localized: "calendar.day", defaultValue: "Day", locale: locale)
-        case .year: String(localized: "calendar.year", defaultValue: "Year", locale: locale)
+        case .month: AppLocalization.string("calendar.month", defaultValue: "Month", locale: locale)
+        case .week: AppLocalization.string("calendar.week", defaultValue: "Week", locale: locale)
+        case .day: AppLocalization.string("calendar.day", defaultValue: "Day", locale: locale)
+        case .year: AppLocalization.string("calendar.year", defaultValue: "Year", locale: locale)
         }
     }
 }
@@ -753,10 +753,10 @@ struct ShiftRow: View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 3).fill(Color(hex: job?.colorHex ?? "999999")).frame(width: 5)
             VStack(alignment: .leading, spacing: 3) {
-                Text(job?.displayName ?? String(localized: "job.unknown")).font(.headline)
+                Text(job?.displayName ?? AppLocalization.string("job.unknown")).font(.headline)
                 Text("\(shift.scheduledStart.formatted(date: .omitted, time: .shortened)) – \(shift.scheduledEnd.formatted(date: .omitted, time: .shortened))")
                     .font(.subheadline.monospacedDigit())
-                if !breaks.isEmpty { Text(String(format: String(localized: "shift.break.minutes"), breaks.reduce(0) { $0 + Int($1.end.timeIntervalSince($1.start) / 60) })).font(.caption).foregroundStyle(.secondary) }
+                if !breaks.isEmpty { Text(String(format: AppLocalization.string("shift.break.minutes"), breaks.reduce(0) { $0 + Int($1.end.timeIntervalSince($1.start) / 60) })).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer()
             Text(shift.status.localizedTitle(locale: locale)).font(.caption).foregroundStyle(.secondary)

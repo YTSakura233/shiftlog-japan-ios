@@ -140,7 +140,9 @@ struct OnboardingView: View {
                 ForEach(AppRegion.allCases) { option in
                     choiceRow(
                         Text(verbatim: option.localizedName(locale: selectedLocale)),
-                        detail: Text(LocalizedStringKey("onboarding.region.detail.\(option.keySuffix)")),
+                        // An interpolated LocalizedStringKey looks up "onboarding.region.detail.%@", not the
+                        // finished key, so build the key first and resolve it in the chosen language.
+                        detail: Text(verbatim: regionDetail(option)),
                         isSelected: region == option,
                         identifier: "onboarding.region.\(option.rawValue)"
                     ) { select(option) }
@@ -167,6 +169,11 @@ struct OnboardingView: View {
             }
             Label("disclaimer.short", systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func regionDetail(_ option: AppRegion) -> String {
+        let key = "onboarding.region.detail.\(option.keySuffix)"
+        return AppLocalization.string(key, defaultValue: key, locale: selectedLocale)
     }
 
     private func select(_ newRegion: AppRegion) {
@@ -230,15 +237,15 @@ struct OnboardingView: View {
     private func finish() {
         var problems: [FormIssue] = []
         if jobName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            problems.append(FormIssue("job.name.required", message: String(localized: "error.job.name.required", locale: selectedLocale), fieldID: "job.field.name"))
+            problems.append(FormIssue("job.name.required", message: AppLocalization.string("error.job.name.required", defaultValue: "error.job.name.required", locale: selectedLocale), fieldID: "job.field.name"))
         }
         let hourlyAmount: Decimal
         do { hourlyAmount = try WageInputParser.parse(hourlyText, currencyCode: region.defaultCurrencyCode) }
         catch {
             let message: String = switch error as? WageInputError {
-            case .empty: String(localized: "error.job.wage.required", locale: selectedLocale)
-            case .nonPositive: String(localized: "error.job.wage.positive", locale: selectedLocale)
-            default: String(localized: "error.job.wage.invalid", locale: selectedLocale)
+            case .empty: AppLocalization.string("error.job.wage.required", defaultValue: "error.job.wage.required", locale: selectedLocale)
+            case .nonPositive: AppLocalization.string("error.job.wage.positive", defaultValue: "error.job.wage.positive", locale: selectedLocale)
+            default: AppLocalization.string("error.job.wage.invalid", defaultValue: "error.job.wage.invalid", locale: selectedLocale)
             }
             problems.append(FormIssue("job.wage.invalid", message: message, fieldID: "job.field.wage"))
             hourlyAmount = 0
@@ -260,9 +267,10 @@ struct OnboardingView: View {
         if existingSettings == nil { context.insert(settings) }
         let job = Job(displayName: jobName, hourlyAmount: hourlyAmount, colorHex: AppTheme.palette[0])
         job.statutoryOvertimeEnabled = selectedPurpose?.statutoryOvertime ?? region.statutoryOvertimeOnForNewJobs
-        if region == .chinaMainland, job.statutoryOvertimeEnabled {
-            job.statutoryRestWeekday = StatutoryRestDay.nationalCalendar
+        if job.statutoryOvertimeEnabled {
+            job.statutoryRestWeekday = region.defaultRestWeekdayForNewJobs
         }
+        job.prefectureCode = MinimumWageCatalog.effectiveCode(job.prefectureCode, region: region)
         context.insert(job)
         context.insert(WageRate(jobID: job.id, hourlyAmount: hourlyAmount))
         do {
@@ -272,7 +280,7 @@ struct OnboardingView: View {
             context.rollback()
             issues = [FormIssue(
                 "save.failed",
-                message: String(format: String(localized: "error.save.failed", locale: selectedLocale), error.localizedDescription)
+                message: String(format: AppLocalization.string("error.save.failed", defaultValue: "error.save.failed", locale: selectedLocale), error.localizedDescription)
             )]
         }
     }

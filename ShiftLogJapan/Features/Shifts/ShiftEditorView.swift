@@ -569,7 +569,7 @@ struct ShiftEditorView: View {
             ForEach(Array(drafts.wrappedValue.enumerated()), id: \.element.id) { index, draft in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(String(format: String(localized: "shift.break.number"), index + 1)).font(.subheadline.bold())
+                        Text(String(format: AppLocalization.string("shift.break.number"), index + 1)).font(.subheadline.bold())
                         Spacer()
                         Button(role: .destructive) {
                             var updated = drafts.wrappedValue
@@ -720,7 +720,7 @@ struct ShiftEditorView: View {
         var problems: [FormIssue] = []
         conflictShift = nil
         guard let jobID else {
-            present([FormIssue("job.required", message: String(localized: "error.job.required"), fieldID: FieldID.job)])
+            present([FormIssue("job.required", message: AppLocalization.string("error.job.required"), fieldID: FieldID.job)])
             return
         }
         do { try CalculationEngine.validate(start: start, end: end, breaks: scheduledBreaks) }
@@ -766,7 +766,7 @@ struct ShiftEditorView: View {
             .filter({ $0.kind == .vacationRollingSevenDays })
             .max(by: { $0.exceededMinutes < $1.exceededMinutes }) {
             riskMessage = String(
-                format: String(localized: "risk.vacation.save.message"),
+                format: AppLocalization.string("risk.vacation.save.message"),
                 DurationFormatter.string(minutes: vacationBreach.minutes),
                 DurationFormatter.string(minutes: vacationBreach.limitMinutes)
             )
@@ -838,9 +838,9 @@ struct ShiftEditorView: View {
     }
 
     private func conflictDescription(_ item: Shift) -> String {
-        let name = jobs.first { $0.id == item.jobID }?.displayName ?? String(localized: "job.unknown")
+        let name = jobs.first { $0.id == item.jobID }?.displayName ?? AppLocalization.string("job.unknown")
         return String(
-            format: String(localized: "error.shift.conflict"),
+            format: AppLocalization.string("error.shift.conflict"),
             name,
             item.scheduledStart.formatted(date: .abbreviated, time: .shortened),
             item.scheduledEnd.formatted(date: .omitted, time: .shortened)
@@ -902,12 +902,12 @@ struct ShiftEditorView: View {
             // doesn't leave reminders pointing at shifts that don't exist.
             saved.forEach { scheduleSystemServices(for: $0, job: job) }
             if skipped > 0 {
-                present([FormIssue("repeat.skipped", message: String(format: String(localized: "shift.repeat.skipped"), skipped))])
+                present([FormIssue("repeat.skipped", message: String(format: AppLocalization.string("shift.repeat.skipped"), skipped))])
             } else {
                 dismiss()
             }
         } catch {
-            present([FormIssue("save.failed", message: String(format: String(localized: "error.save.failed"), error.localizedDescription))])
+            present([FormIssue("save.failed", message: String(format: AppLocalization.string("error.save.failed"), error.localizedDescription))])
         }
     }
 
@@ -978,7 +978,7 @@ struct ShiftEditorView: View {
             targets.forEach { scheduleSystemServices(for: $0, job: job) }
             dismiss()
         }
-        catch { present([FormIssue("save.failed", message: String(format: String(localized: "error.save.failed"), error.localizedDescription))]) }
+        catch { present([FormIssue("save.failed", message: String(format: AppLocalization.string("error.save.failed"), error.localizedDescription))]) }
     }
 
     private func scheduleSystemServices(for target: Shift, job: Job) {
@@ -1081,6 +1081,6 @@ struct ShiftEditorView: View {
             }
             dismiss()
         }
-        catch { present([FormIssue("delete.failed", message: String(format: String(localized: "error.save.failed"), error.localizedDescription))]) }
+        catch { present([FormIssue("delete.failed", message: String(format: AppLocalization.string("error.save.failed"), error.localizedDescription))]) }
     }
 }

@@ -21,13 +21,13 @@ import XCTest
         return app
     }
 
-    private func launchOnboarding() -> XCUIApplication {
+    private func launchOnboarding(locale: String = "zh-Hans") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["UITEST_MODE"] = "1"
         app.launchEnvironment["UITEST_ONBOARDING"] = "1"
-        app.launchEnvironment["UITEST_LOCALE"] = "zh-Hans"
+        app.launchEnvironment["UITEST_LOCALE"] = locale
         app.launchEnvironment["UITEST_DISABLE_SPLASH"] = "1"
-        app.launchArguments += ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh-Hans"]
+        app.launchArguments += ["-AppleLanguages", "(\(locale))", "-AppleLocale", locale]
         app.launch()
         return app
     }
@@ -147,6 +147,63 @@ import XCTest
         let province = app.buttons["job.prefecture"]
         XCTAssertTrue(province.waitForExistence(timeout: 3))
         XCTAssertTrue(province.label.contains("省份"), province.label)
+    }
+
+    /// Choosing South Korea during setup in Korean: localized region details, Korean purposes,
+    /// a won wage, and a job whose statutory premiums are on with Sunday as the weekly holiday.
+    func testKoreaOnboardingAppliesRegionDefaults() {
+        let app = launchOnboarding(locale: "ko")
+        let continueButton = app.buttons["onboarding.continue"]
+        XCTAssertTrue(continueButton.waitForExistence(timeout: 3))
+        continueButton.tap()
+
+        let korea = app.buttons["onboarding.region.KR"]
+        XCTAssertTrue(korea.waitForExistence(timeout: 2))
+        XCTAssertFalse(
+            app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS %@", "onboarding.region.detail")).firstMatch.exists,
+            "Region details must be translated, not shown as keys"
+        )
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS %@", "주휴수당")).firstMatch.exists)
+        korea.tap()
+        XCTAssertTrue(korea.isSelected)
+        continueButton.tap()
+
+        XCTAssertTrue(app.buttons["onboarding.purpose.kr.international"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.buttons["onboarding.purpose.family"].exists, "Japan-only purposes are hidden")
+        XCTAssertFalse(app.buttons["onboarding.purpose.cn.shift"].exists, "China-only purposes are hidden")
+        app.buttons["onboarding.purpose.kr.international"].tap()
+        continueButton.tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["onboarding.weeklyLimit"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "25")).firstMatch.exists)
+        continueButton.tap()
+
+        let jobName = app.textFields["onboarding.job.name"]
+        XCTAssertTrue(jobName.waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["KRW/시간"].exists)
+        jobName.tap()
+        jobName.typeText("Cafe")
+        continueButton.tap()
+
+        XCTAssertTrue(app.tabBars.buttons["캘린더"].waitForExistence(timeout: 3))
+        app.tabBars.buttons["내 정보"].tap()
+        let regionPicker = app.buttons["settings.region"]
+        XCTAssertTrue(regionPicker.waitForExistence(timeout: 2))
+        XCTAssertTrue(regionPicker.label.contains("대한민국"), regionPicker.label)
+        XCTAssertTrue(app.buttons["settings.currency"].label.contains("KRW"), app.buttons["settings.currency"].label)
+
+        app.tabBars.buttons["근무지"].tap()
+        let job = app.staticTexts["Cafe"]
+        XCTAssertTrue(job.waitForExistence(timeout: 2))
+        job.tap()
+        let statutory = app.switches["job.statutoryOvertime"]
+        XCTAssertTrue(statutory.waitForExistence(timeout: 3))
+        XCTAssertEqual(statutory.value as? String, "1", "Statutory premiums start on in Korea")
+        XCTAssertFalse(app.buttons["job.prefecture"].exists, "Korea has one nationwide minimum wage")
+        let restDay = app.buttons["job.restDay"]
+        XCTAssertTrue(restDay.exists)
+        XCTAssertTrue(restDay.label.contains("일요일"), restDay.label)
+        XCTAssertTrue(app.staticTexts["야간근로 22:00–06:00 50% 가산"].exists)
     }
 
     func testEarningsRangeTitlesAreLocalizedInAllLanguages() {

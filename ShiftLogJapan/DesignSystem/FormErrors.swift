@@ -27,7 +27,7 @@ struct FormErrorSummary: View {
         .foregroundStyle(Color.statusDanger)
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(String(localized: "form.errors.accessibility"))
+        .accessibilityLabel(AppLocalization.string("form.errors.accessibility"))
         .accessibilityValue(issues.map(\.message).joined(separator: ". "))
         .accessibilityIdentifier("form.error.summary")
     }

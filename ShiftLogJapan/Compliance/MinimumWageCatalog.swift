@@ -1,10 +1,11 @@
 import Foundation
 
 /// A place with its own minimum wage: a Japanese prefecture, a Chinese province (or a city such as
-/// Shenzhen that sets its own rate).
+/// Shenzhen that sets its own rate), or the whole of Korea, which has one national rate.
 struct PrefectureInfo: Identifiable, Hashable {
     let code: String
-    /// The name in the region's own language (Japanese for Japan, simplified Chinese for China).
+    /// The name in the region's own language (Japanese for Japan, simplified Chinese for China,
+    /// Korean for Korea).
     let japaneseName: String
     let englishName: String
     var region: AppRegion = .japan
@@ -15,6 +16,10 @@ struct PrefectureInfo: Identifiable, Hashable {
     func localizedName(locale: Locale) -> String {
         let identifier = locale.identifier.replacingOccurrences(of: "_", with: "-").lowercased()
         if locale.language.languageCode?.identifier == "en" { return englishName }
+        if region == .korea, locale.language.languageCode?.identifier != "ko" {
+            // The national rate has a name in every language rather than a Korean place name.
+            return AppLocalization.string("minimumWage.kr.nationwide", defaultValue: englishName, locale: locale)
+        }
         if region == .chinaMainland, identifier.hasPrefix("zh-hant") || identifier.hasPrefix("zh-tw") || identifier.hasPrefix("zh-hk") {
             return japaneseName.applyingTransform(StringTransform(rawValue: "Hans-Hant"), reverse: false) ?? japaneseName
         }
@@ -120,17 +125,29 @@ struct MinimumWageCatalog {
         ("CN-QH", "青海省", "Qinghai"), ("CN-NX", "宁夏回族自治区", "Ningxia"), ("CN-XJ", "新疆维吾尔自治区", "Xinjiang")
     ].map { PrefectureInfo(code: $0.0, japaneseName: $0.1, englishName: $0.2, region: .chinaMainland) }
 
+    /// Korea sets one minimum wage for the whole country (최저임금법), so it has a single entry.
+    static let koreaNationwide = PrefectureInfo(code: "KR", japaneseName: "전국", englishName: "Nationwide", region: .korea)
+
     /// The places with a minimum wage in a region.
     static func subdivisions(for region: AppRegion) -> [PrefectureInfo] {
         switch region {
         case .japan: prefectures
         case .chinaMainland: chineseProvinces
+        case .korea: [koreaNationwide]
         }
     }
 
     static func subdivision(code: String) -> PrefectureInfo? {
         guard !code.isEmpty else { return nil }
-        return (prefectures + chineseProvinces).first { $0.code == code }
+        return (prefectures + chineseProvinces + [koreaNationwide]).first { $0.code == code }
+    }
+
+    /// The place a job's minimum wage is checked against: the one saved with it, or the region's
+    /// only one where there is nothing to choose (Korea).
+    static func effectiveCode(_ code: String, region: AppRegion) -> String {
+        guard code.isEmpty else { return code }
+        let places = subdivisions(for: region)
+        return places.count == 1 ? places[0].code : code
     }
 
     let records: [MinimumWageRecordValue]
@@ -162,7 +179,27 @@ struct MinimumWageCatalog {
         return hourlyAmount < record.hourlyAmount ? .below(record) : .compliant(record)
     }
 
-    static let bundledRecords: [MinimumWageRecordValue] = japaneseRecords + chineseRecords
+    static let bundledRecords: [MinimumWageRecordValue] = japaneseRecords + chineseRecords + koreanRecords
+
+    /// 최저임금위원회 / 고용노동부 고시 (each year's rate is announced by 5 August and applies from
+    /// 1 January). Monthly figures are for 209 hours (40 hours a week plus the weekly holiday).
+    /// 2027: 10,700 won, 고용노동부 고시 2026-08-05.
+    static let koreanSourceCheckedAt = koreaDay("2026-12-06")
+
+    private static let koreanRecords: [MinimumWageRecordValue] = {
+        let values: [(String, Int, Int, String?)] = [
+            ("2024-01-01", 9_860, 2_060_740, "2025-01-01"),
+            ("2025-01-01", 10_030, 2_096_270, "2026-01-01"),
+            ("2026-01-01", 10_320, 2_156_880, "2027-01-01"),
+            ("2027-01-01", 10_700, 2_236_300, nil)
+        ]
+        return values.map { from, hourly, monthly, to in
+            MinimumWageRecordValue(
+                prefectureCode: koreaNationwide.code, hourlyAmount: Decimal(hourly), monthlyAmount: Decimal(monthly),
+                effectiveFrom: koreaDay(from), effectiveTo: to.map(koreaDay), sourceCheckedAt: koreanSourceCheckedAt
+            )
+        }
+    }()
 
     /// 人力资源社会保障部「全国各省、自治区、直辖市最低工资标准情况（截至2026年10月1日）」
     /// (published 2026-10-08). The table gives the standards in force on that date, not when each
@@ -283,6 +320,10 @@ struct MinimumWageCatalog {
     }()
 
     private static func day(_ value: String) -> Date {
+        ISO8601DateFormatter().date(from: value + "T00:00:00+09:00")!
+    }
+
+    private static func koreaDay(_ value: String) -> Date {
         ISO8601DateFormatter().date(from: value + "T00:00:00+09:00")!
     }
 

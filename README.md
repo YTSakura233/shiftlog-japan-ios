@@ -7,10 +7,10 @@
 > App 中的工时、工资、最低工资与许可提示只用于记录、估算和风险提醒，不构成法律、税务或行政建议。
 
 <p align="center">
-  <img src="website/assets/01-calendar-home-zh.png" width="180" alt="日历首页">
-  <img src="website/assets/02-day-detail-zh.png" width="180" alt="日期详情">
-  <img src="website/assets/03-earnings-overview-zh.png" width="180" alt="收入统计">
-  <img src="website/assets/04-jobs-overview-zh.png" width="180" alt="多工作管理">
+  <img src="website/assets/screens/zh/01-calendar-home.png" width="180" alt="日历首页">
+  <img src="website/assets/screens/zh/02-shift-editor.png" width="180" alt="班次编辑">
+  <img src="website/assets/screens/zh/03-earnings-overview.png" width="180" alt="收入统计">
+  <img src="website/assets/screens/zh/04-job-rules.png" width="180" alt="工作规则">
 </p>
 
 ## 主要功能

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f4f3ee">
+  <meta name="theme-color" content="#fbfbfd">
   <meta name="description" content="勤记：为留学生、兼职和排班工作者设计的本地优先班次、工时与多币种工资管理 App，支持日本、中国大陆和韩国的节假日与工资规则。">
   <meta property="og:title" content="勤记 · 排班、工时与收入记录">
   <meta property="og:description" content="多份工作，一本清楚的账。班次、工资和每周工时，安心放在一个地方。">
@@ -16,28 +16,25 @@
   <link rel="stylesheet" href="styles.css">
   <script src="script.js" defer></script>
 </head>
-<body>
+<body class="home">
   <a class="skip-link" href="#main" data-i18n="skip">跳到主要内容</a>
 
   <header class="site-header" data-header>
     <div class="nav-wrap">
       <a class="brand" href="#top" aria-label="勤记首页">
-        <img src="assets/app-icon.png" alt="" width="44" height="44">
-        <span>
-          <strong data-i18n="brand">勤记</strong>
-          <small>Work &amp; Shift Log</small>
-        </span>
+        <img src="assets/app-icon.png" alt="" width="28" height="28">
+        <strong data-i18n="brand">勤记</strong>
       </a>
 
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-nav-toggle>
-        <span></span><span></span><span></span>
+        <span></span><span></span>
         <span class="sr-only" data-i18n="menu">打开菜单</span>
       </button>
 
       <nav class="nav-links" id="site-nav" aria-label="主导航" data-nav>
         <a href="#features" data-i18n="navFeatures">功能</a>
-        <a href="#privacy" data-i18n="navPrivacy">隐私</a>
         <a href="#screens" data-i18n="navScreens">界面</a>
+        <a href="#privacy" data-i18n="navPrivacy">隐私</a>
         <a href="#download" data-i18n="navDownload">下载</a>
         <div class="language-switcher" aria-label="Language">
           <button type="button" data-lang="zh" aria-pressed="true">中</button>
@@ -50,378 +47,342 @@
   </header>
 
   <main id="main">
-    <section class="hero" id="top">
-      <div class="hero-glow hero-glow-one"></div>
-      <div class="hero-glow hero-glow-two"></div>
-      <div class="shell hero-grid">
-        <div class="hero-copy reveal">
-          <div class="eyebrow"><span class="live-dot"></span><span data-i18n="eyebrow">为在日本、中国大陆和韩国工作的你而做</span></div>
-          <h1 data-i18n="heroTitle">多份工作，<br>一本清楚的账。</h1>
-          <p class="hero-lead" data-i18n="heroLead">把班次、工资和每周工时，安心放在一个地方。为留学生、兼职和排班工作者设计，支持日本、中国大陆和韩国的节假日与工资规则。</p>
-          <div class="hero-actions">
-            <a class="button button-primary" href="#download">
-              <span class="button-icon" aria-hidden="true">
-                <svg viewBox="0 0 48 48" focusable="false">
-                  <path fill="currentColor" d="M31.4 11.2c2-2.2 2.9-5.1 2.6-8-2.8.1-6 1.9-8 4.1-1.8 2-3 4.9-2.5 7.6 3 .2 5.9-1.5 7.9-3.7Z"/>
-                  <path fill="currentColor" d="M38.4 25.5c0-5.4 4.4-8 4.6-8.1-2.5-3.7-6.5-4.2-7.9-4.3-3.4-.3-6.6 2-8.3 2-1.8 0-4.5-2-7.4-1.9-3.8.1-7.4 2.2-9.4 5.5-4 7-.9 17.4 2.9 23.1 1.9 2.8 4.2 5.9 7.2 5.8 2.9-.1 4-1.9 7.5-1.9 3.5 0 4.5 1.9 7.6 1.8 3.1-.1 5.1-2.8 7-5.6 2.2-3.2 3.1-6.3 3.1-6.5-.1 0-6.9-2.7-6.9-9.9Z"/>
-                </svg>
-              </span>
-              <span><small data-i18n="iosSmall">iPhone 版</small><strong data-i18n="iosSoon">即将上线</strong></span>
-            </a>
-            <a class="text-link" href="#features"><span data-i18n="learnMore">了解它能做什么</span><span aria-hidden="true">↓</span></a>
-          </div>
-          <ul class="trust-row" aria-label="产品特点">
-            <li><span class="check">✓</span><span data-i18n="trustLocal">数据本地保存</span></li>
-            <li><span class="check">✓</span><span data-i18n="trustLanguages">简・繁・日・韩・英五语</span></li>
-            <li><span class="check">✓</span><span data-i18n="trustNoAccount">无需注册账号</span></li>
-          </ul>
+    <!-- Hero: centered statement over a three-phone stage, the way a product launch page opens. -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="shell hero-copy">
+        <img class="hero-icon intro" src="assets/app-icon.png" alt="" width="96" height="96">
+        <p class="hero-eyebrow intro" data-i18n="eyebrow">为在日本、中国大陆和韩国工作的你而做</p>
+        <h1 id="hero-title" class="intro" data-i18n="heroTitle">多份工作，<br>一本清楚的账。</h1>
+        <p class="hero-lead intro" data-i18n="heroLead">把班次、工资和每周工时，安心放在一个地方。为留学生、兼职和排班工作者设计，支持日本、中国大陆和韩国的节假日与工资规则。</p>
+        <div class="hero-actions intro">
+          <a class="pill pill-primary" href="#download">
+            <svg class="apple-glyph" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+              <path fill="currentColor" d="M31.4 11.2c2-2.2 2.9-5.1 2.6-8-2.8.1-6 1.9-8 4.1-1.8 2-3 4.9-2.5 7.6 3 .2 5.9-1.5 7.9-3.7Z"/>
+              <path fill="currentColor" d="M38.4 25.5c0-5.4 4.4-8 4.6-8.1-2.5-3.7-6.5-4.2-7.9-4.3-3.4-.3-6.6 2-8.3 2-1.8 0-4.5-2-7.4-1.9-3.8.1-7.4 2.2-9.4 5.5-4 7-.9 17.4 2.9 23.1 1.9 2.8 4.2 5.9 7.2 5.8 2.9-.1 4-1.9 7.5-1.9 3.5 0 4.5 1.9 7.6 1.8 3.1-.1 5.1-2.8 7-5.6 2.2-3.2 3.1-6.3 3.1-6.5-.1 0-6.9-2.7-6.9-9.9Z"/>
+            </svg>
+            <span data-i18n="iosSmall">iPhone 版</span>
+            <span class="pill-divider" aria-hidden="true"></span>
+            <span data-i18n="iosSoon">即将上线</span>
+          </a>
+          <a class="chevron-link" href="#features"><span data-i18n="learnMore">了解它能做什么</span></a>
         </div>
+        <ul class="trust-row intro" aria-label="产品特点">
+          <li><span data-i18n="trustLocal">数据本地保存</span></li>
+          <li><span data-i18n="trustLanguages">简・繁・日・韩・英五语</span></li>
+          <li><span data-i18n="trustNoAccount">无需注册账号</span></li>
+        </ul>
+      </div>
 
-        <div class="hero-visual reveal" aria-label="勤记 App 界面预览">
-          <div class="orbit orbit-one"></div>
-          <div class="orbit orbit-two"></div>
-          <div class="phone phone-back">
-            <img src="assets/03-earnings-overview-zh.png" alt="收入统计界面" width="1206" height="2622">
-          </div>
-          <div class="phone phone-front">
-            <img src="assets/01-calendar-home-zh.png" alt="日历与班次首页" width="1206" height="2622">
-          </div>
-          <div class="floating-card card-shift">
-            <span class="floating-icon">↗</span>
-            <span><small data-i18n="nextShift">下一次班次</small><strong data-i18n="shiftExample">餐厅 · 周五 11:00</strong></span>
-          </div>
-          <div class="floating-card card-hours">
-            <span class="mini-ring"><b>27</b></span>
-            <span><small data-i18n="weekHours">本周工时</small><strong>27h 45m / 28h</strong></span>
-          </div>
+      <div class="hero-stage" aria-label="勤记 App 界面预览">
+        <div class="device device-side device-left">
+          <img src="assets/03-earnings-overview-zh.png" alt="收入统计界面" width="1206" height="2622">
         </div>
-      </div>
-      <div class="hero-foot shell">
-        <span data-i18n="heroFoot">从下一次上班，到月底到账，都心里有数。</span>
-        <span class="rule"></span>
-      </div>
-    </section>
-
-    <section class="manifesto section" aria-labelledby="manifesto-title">
-      <div class="shell manifesto-grid">
-        <p class="section-kicker" data-i18n="manifestoKicker">为什么做它</p>
-        <div>
-          <h2 id="manifesto-title" data-i18n="manifestoTitle">生活已经够复杂。<br>工作记录不该也是。</h2>
-          <p data-i18n="manifestoBody">一份在餐厅，一份在便利店；计划班次、实际工时、深夜加薪、交通费和到账金额常常散落各处。勤记把这些信息放回你自己手里，用熟悉的语言，清楚地呈现。</p>
+        <div class="device device-center">
+          <img src="assets/01-calendar-home-zh.png" alt="日历与班次首页" width="1206" height="2622">
+        </div>
+        <div class="device device-side device-right">
+          <img src="assets/02-shift-editor-zh.png" alt="班次编辑与即时估算" width="1206" height="2622">
+        </div>
+        <div class="glass-chip chip-shift" aria-hidden="true">
+          <span class="chip-icon">
+            <svg viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span><small data-i18n="nextShift">下一次班次</small><strong data-i18n="shiftExample">餐厅 · 周五 11:00</strong></span>
+        </div>
+        <div class="glass-chip chip-hours" aria-hidden="true">
+          <span class="chip-ring"><b>27</b></span>
+          <span><small data-i18n="weekHours">本周工时</small><strong>27h 45m / 28h</strong></span>
         </div>
       </div>
     </section>
 
-    <section class="features section" id="features" aria-labelledby="features-title">
+    <!-- Manifesto: a dark interlude with three plain numbers. -->
+    <section class="manifesto band-dark" aria-labelledby="manifesto-title">
+      <div class="shell narrow center">
+        <p class="kicker reveal" data-i18n="manifestoKicker">为什么做它</p>
+        <h2 id="manifesto-title" class="display scrub-text" data-scrub data-i18n="manifestoTitle">生活已经够复杂。<br>工作记录不该也是。</h2>
+        <p class="lead-dark scrub-text" data-scrub data-i18n="manifestoBody">一份在餐厅，一份在便利店；计划班次、实际工时、深夜加薪、交通费和到账金额常常散落各处。勤记把这些信息放回你自己手里，用熟悉的语言，清楚地呈现。</p>
+      </div>
+      <div class="shell stats">
+        <div class="stat reveal"><strong class="gradient-brand">3</strong><span data-i18n="statRegions">支持的工作地区</span></div>
+        <div class="stat reveal"><strong class="gradient-brand">5</strong><span data-i18n="statLanguages">界面语言</span></div>
+        <div class="stat reveal"><strong class="gradient-brand">0</strong><span data-i18n="statAccounts">需要注册的账号</span></div>
+      </div>
+    </section>
+
+    <!-- Features: bento tiles. -->
+    <section class="features band-gray section" id="features" aria-labelledby="features-title">
       <div class="shell">
-        <div class="section-heading reveal">
-          <div>
-            <p class="section-kicker" data-i18n="featuresKicker">核心功能</p>
-            <h2 id="features-title" data-i18n="featuresTitle">真正理解多份工作的管理方式</h2>
-          </div>
-          <p data-i18n="featuresIntro">不只是记录时间，也帮你看懂收入、核对工资，并在接近自设工时上限时提前提醒。</p>
-        </div>
+        <header class="section-head center reveal">
+          <p class="kicker" data-i18n="featuresKicker">核心功能</p>
+          <h2 id="features-title" class="headline" data-i18n="featuresTitle">真正理解多份工作的管理方式</h2>
+          <p class="section-intro" data-i18n="featuresIntro">不只是记录时间，也帮你看懂收入、核对工资，并在接近自设工时上限时提前提醒。</p>
+        </header>
 
-        <div class="feature-grid">
-          <article class="feature-card feature-calendar reveal">
-            <div class="feature-copy">
-              <span class="feature-number">01</span>
+        <div class="bento">
+          <article class="tile tile-calendar reveal" data-scale-in>
+            <div class="tile-copy">
               <h3 data-i18n="f1Title">所有班次，一眼看清</h3>
               <p data-i18n="f1Body">月、周、日、年视图自由切换，多份工作用颜色区分。跨日班次、重复排班和多段休息都能准确记录。</p>
             </div>
             <div class="calendar-art" aria-hidden="true">
-              <div class="cal-top"><span>2026.07</span><span>‹ &nbsp; ›</span></div>
+              <div class="cal-top"><strong>2026.12</strong><span>‹&ensp;›</span></div>
               <div class="cal-days"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
               <div class="cal-grid">
-                <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-                <i></i><i class="job-blue"></i><i></i><i class="job-coral"></i><i></i><i class="job-blue"></i><i></i>
-                <i></i><i></i><i class="today"></i><i></i><i class="job-coral"></i><i></i><i></i>
+                <i>1</i><i class="job-a">2</i><i>3</i><i class="job-b">4</i><i>5</i><i class="job-a">6</i><i>7</i>
+                <i class="job-a">8</i><i>9</i><i class="job-b">10</i><i>11</i><i class="job-a job-b">12</i><i>13</i><i>14</i>
+                <i>15</i><i class="job-b">16</i><i class="today">17</i><i class="job-a">18</i><i>19</i><i class="job-b">20</i><i>21</i>
               </div>
             </div>
           </article>
 
-          <article class="feature-card feature-money reveal">
-            <div class="feature-copy">
-              <span class="feature-number">02</span>
+          <article class="tile tile-money reveal" data-scale-in>
+            <div class="tile-copy">
               <h3 data-i18n="f2Title">工资怎么算，明明白白</h3>
               <p data-i18n="f2Body">按日、周、月或工资周期估算，分开显示基本工资、深夜与法定加班加成、节假日加成、交通费和扣减；交通费可设每月上限或定期券，币种也能随时选择。</p>
             </div>
             <div class="money-art" aria-hidden="true">
               <small data-i18n="estimated">本月计划预计</small>
-              <strong>JP¥ 38,925</strong>
-              <div class="currency-chips"><span class="is-current">JPY</span><span>CNY</span><span>USD</span><span>EUR</span><span>＋</span></div>
-              <div class="money-bars"><i style="--h:72%"></i><i style="--h:48%"></i><i style="--h:84%"></i><i style="--h:61%"></i></div>
-              <div class="money-legend"><span><b></b>便利店</span><span><b></b>餐厅</span></div>
+              <strong class="money-figure">¥38,925</strong>
+              <div class="money-bars"><i style="--h:58%"></i><i style="--h:42%"></i><i style="--h:76%"></i><i style="--h:64%"></i><i style="--h:88%"></i><i style="--h:52%"></i></div>
+              <div class="currency-chips"><span class="is-current">JPY</span><span>CNY</span><span>KRW</span><span>USD</span><span>EUR</span></div>
             </div>
           </article>
 
-          <article class="feature-card feature-risk reveal">
-            <div class="feature-copy">
-              <span class="feature-number">03</span>
+          <article class="tile tile-risk reveal" data-scale-in>
+            <div class="tile-copy">
               <h3 data-i18n="f3Title">工时上限，提前留意</h3>
               <p data-i18n="f3Body">把多份工作的工时合并计算，按你自己的许可条件设置每周上限、提醒阈值和连续 7 天辅助检查；接近上限时还会发本地通知提醒。</p>
             </div>
             <div class="risk-art" aria-hidden="true">
-              <div class="risk-head"><span data-i18n="weekProgress">本周进度</span><strong>25h</strong></div>
-              <div class="progress"><i></i></div>
-              <div class="risk-scale"><span>0h</span><span>24h</span><span>28h</span></div>
-              <div class="risk-note"><span>!</span><p data-i18n="riskNote">接近你设置的每周工时上限</p></div>
+              <div class="ring">
+                <svg viewBox="0 0 120 120">
+                  <defs>
+                    <linearGradient id="ring-gradient" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0" stop-color="#3b82f6"/><stop offset=".55" stop-color="#22b8b0"/><stop offset="1" stop-color="#ff7a59"/>
+                    </linearGradient>
+                  </defs>
+                  <circle cx="60" cy="60" r="50" class="ring-track"/>
+                  <circle cx="60" cy="60" r="50" class="ring-value"/>
+                </svg>
+                <span><strong>25h</strong><small>/ 28h</small></span>
+              </div>
+              <div class="risk-note"><span class="risk-dot"></span><p data-i18n="riskNote">接近你设置的每周工时上限</p></div>
             </div>
           </article>
 
-          <article class="feature-card feature-docs reveal">
-            <div class="feature-copy">
-              <span class="feature-number">04</span>
+          <article class="tile tile-docs reveal" data-scale-in>
+            <div class="tile-copy">
               <h3 data-i18n="f4Title">重要资料，留在身边</h3>
               <p data-i18n="f4Body">工资单、合同和排班表可保存在 App 私有空间。设备端文字识别把排班表截图变成待确认班次，把工资单数字填进对应栏目，文件不会发往服务器。</p>
             </div>
             <div class="docs-art" aria-hidden="true">
-              <div class="doc doc-one"><span>給与明細</span><i></i><i></i><i></i></div>
-              <div class="doc doc-two"><span>雇用契約</span><i></i><i></i><i></i></div>
-              <div class="lock-mark">⌁</div>
+              <div class="doc doc-one"><span>給与明細</span><i></i><i></i><i></i><i></i></div>
+              <div class="doc doc-two"><span>雇用契約</span><i></i><i></i><i></i><i></i></div>
+              <div class="lock-badge">
+                <svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.6" fill="currentColor"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+              </div>
             </div>
           </article>
         </div>
       </div>
     </section>
 
-    <section class="updates section" id="korea" aria-labelledby="korea-title">
-      <div class="shell">
-        <div class="section-heading reveal">
-          <div>
-            <p class="section-kicker" data-i18n="koreaKicker">Ver. 27.2.0 新增</p>
-            <h2 id="korea-title" data-i18n="koreaTitle">现在也支持<br>韩国。</h2>
-          </div>
-          <p data-i18n="koreaIntro">勤记加入了韩国的公休日、法定加算、周休津贴和最低工资规则，并新增韩语界面，面向在韩国打工的学生、兼职和排班工作者。规则资料同样随 App 打包，离线运行。</p>
-        </div>
-        <div class="update-grid">
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">한</span>
-            <h3 data-i18n="k1Title">韩语界面与工作地区</h3>
-            <p data-i18n="k1Body">App、小组件、通知和快捷指令都支持韩语。选择韩国后，留学生每周 25 小时、语学研修生 20 小时等上限默认值随之给出，可以按自己的许可随时修改。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">休</span>
-            <h3 data-i18n="k2Title">公休日与代休日</h3>
-            <p data-i18n="k2Body">新年、春节（설날）、中秋（추석）等公休日在设备上计算，农历节日按韩国历法；代休日（대체공휴일）按法规自动推算，已公布的选举日和临时公休日也已收录。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">+50</span>
-            <h3 data-i18n="k3Title">法定加算（5 人以上事业场）</h3>
-            <p data-i18n="k3Body">按劳动基准法第五十六条估算：每天超过 8 小时或每周超过 40 小时的延长劳动、22:00–06:00 的夜间劳动各加 50%；休日劳动 8 小时以内加 50%，超出部分加 100%。不足 5 人的事业场可以关闭。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">주</span>
-            <h3 data-i18n="k4Title">周休津贴（주휴수당）</h3>
-            <p data-i18n="k4Body">一周所定劳动时间达到 15 小时，按“工时 ÷ 40 × 8 小时 × 时薪”（最多 8 小时）按工作分别估算，在收入页单独列出；因为还需满勤等条件，不计入合计。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">₩</span>
-            <h3 data-i18n="k5Title">最低工资</h3>
-            <p data-i18n="k5Body">收录雇佣劳动部公布的 2024–2027 年全国最低工资（2026 年时薪 10,320 韩元，2027 年 10,700 韩元），时薪低于当年标准时提示。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">세</span>
-            <h3 data-i18n="k6Title">年收入基准与工资单</h3>
-            <p data-i18n="k6Body">对照扶养家属扣除的年收入 500 万韩元和健康保险被扶养人的 2,000 万韩元；记录工资时可分项填写所得税、地方所得税和四大保险，也能识别韩文工资单和排班表。</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="updates section" id="regions" aria-labelledby="regions-title">
-      <div class="shell">
-        <div class="section-heading reveal">
-          <div>
-            <p class="section-kicker" data-i18n="regionsKicker">Ver. 27.1.0 新增</p>
-            <h2 id="regions-title" data-i18n="regionsTitle">现在也支持<br>中国大陆。</h2>
-          </div>
-          <p data-i18n="regionsIntro">在日本之外，勤记加入了中国大陆的节假日、加班工资和最低工资规则，面向排班和兼职工作者，也面向来华留学生。规则资料随 App 打包，同样离线运行。</p>
-        </div>
-        <div class="update-grid">
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">⌖</span>
-            <h3 data-i18n="r1Title">选择工作地区</h3>
-            <p data-i18n="r1Body">在初始设置或“我的 › 工时规则 › 工作地区”中选择日本或中国大陆。节假日、加班工资、最低工资、年收入门槛和扣款项目随之切换，已有记录和金额不会被修改或换算。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">休</span>
-            <h3 data-i18n="r2Title">节假日与调休</h3>
-            <p data-i18n="r2Body">法定节假日在设备上计算，并内置国务院办公厅公布的 2024–2027 年放假调休安排，日历上直接标出“休”和“班”。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">%</span>
-            <h3 data-i18n="r3Title">法定加班工资</h3>
-            <p data-i18n="r3Body">开启后按劳动法第四十四条估算：每天超过 8 小时或每周超过 40 小时的部分按 150%，休息日 200%，法定节假日 300%。休息日可以按国家作息。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">¥</span>
-            <h3 data-i18n="r4Title">各省最低工资</h3>
-            <p data-i18n="r4Body">收录人社部公布的 31 个省级地区及深圳的最低工资标准（截至 2026 年 10 月 1 日），按你选择的档位提示时薪是否低于小时最低工资。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">税</span>
-            <h3 data-i18n="r5Title">个税门槛与工资单</h3>
-            <p data-i18n="r5Body">对照 6 万元基本减除费用，以及年收入超过 12 万元时可能需要办理的年度汇算；记录工资时可分项填写个税、社保和住房公积金，也能识别中文工资单。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">8h</span>
-            <h3 data-i18n="r6Title">学生与兼职的工时上限</h3>
-            <p data-i18n="r6Body">按用途给出每周上限默认值：非全日制 24 小时，在校学生和来华留学生 8 小时。你可以随时按自己的情况修改。</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="updates section" id="updates" aria-labelledby="updates-title">
-      <div class="shell">
-        <div class="section-heading reveal">
-          <div>
-            <p class="section-kicker" data-i18n="updatesKicker">Ver. 27.0.0 新增</p>
-            <h2 id="updates-title" data-i18n="updatesTitle">上下班更快，<br>全年收入也心里有数。</h2>
-          </div>
-          <p data-i18n="updatesIntro">这一版把每天最常做的事缩短到一步，并把一年的收入放到同一张表里看。所有新功能同样离线运行。</p>
-        </div>
-        <div class="update-grid">
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">↦</span>
-            <h3 data-i18n="u1Title">一键打卡与实时活动</h3>
-            <p data-i18n="u1Body">首页一键上下班，自动记下实际时间。进行中的班次显示在锁屏和灵动岛，也可以从控制中心或快捷指令打卡。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">¥</span>
-            <h3 data-i18n="u2Title">年收入与扶养门槛</h3>
-            <p data-i18n="u2Body">汇总今年已收入和已排班的收入并预测全年，对照社保、住民税、扶养扣除等常见门槛，每项都注明出处。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">▦</span>
-            <h3 data-i18n="u3Title">排班表截图导入</h3>
-            <p data-i18n="u3Body">选一张店里排班表的截图，在本机识别出日期和时间，逐条核对后保存。与已有班次重叠的不会被保存。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">◱</span>
-            <h3 data-i18n="u4Title">主屏小组件</h3>
-            <p data-i18n="u4Body">不打开 App 也能看到下一班和本周工时，计算方式与首页一致，长期休假期间同样按近 7 天显示。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">↺</span>
-            <h3 data-i18n="u5Title">换机直接恢复</h3>
-            <p data-i18n="u5Body">在新手机第一次打开时，就能选择之前导出的备份，恢复全部工作、班次和工资记录，跳过初始设置。</p>
-          </article>
-          <article class="update-card reveal">
-            <span class="update-icon" aria-hidden="true">Aa</span>
-            <h3 data-i18n="u6Title">大屏与无障碍</h3>
-            <p data-i18n="u6Body">宽屏下日历和收入分成两栏；超大字号自动改为竖排，状态颜色在白底上更易读，VoiceOver 可读出完整信息。</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="privacy section" id="privacy" aria-labelledby="privacy-title">
-      <div class="shell privacy-panel reveal">
-        <div class="privacy-copy">
-          <p class="section-kicker light" data-i18n="privacyKicker">隐私，不是附加选项</p>
-          <h2 id="privacy-title" data-i18n="privacyTitle">你的工作与工资，<br>只属于你。</h2>
-          <p data-i18n="privacyBody">默认不连接开发者服务器，不要求注册，不内置分析或追踪。班次、工资、证件提醒与资料优先保存在你的设备上。</p>
-          <a class="privacy-link" href="privacy.html"><span data-i18n="privacyLink">阅读隐私说明</span><span aria-hidden="true">↗</span></a>
-        </div>
-        <div class="privacy-list">
-          <div><span class="privacy-symbol">⌂</span><p><strong data-i18n="p1Title">本地优先</strong><small data-i18n="p1Body">离线也能完整使用</small></p></div>
-          <div><span class="privacy-symbol">○</span><p><strong data-i18n="p2Title">无需账号</strong><small data-i18n="p2Body">打开 App 就能开始</small></p></div>
-          <div><span class="privacy-symbol">×</span><p><strong data-i18n="p3Title">无行为追踪</strong><small data-i18n="p3Body">不建立广告画像</small></p></div>
-          <div><span class="privacy-symbol">⌁</span><p><strong data-i18n="p4Title">可选隐私锁</strong><small data-i18n="p4Body">Face ID 或设备密码保护</small></p></div>
-        </div>
-      </div>
-    </section>
-
+    <!-- Screens: gallery of real screenshots in device frames. -->
     <section class="screens section" id="screens" aria-labelledby="screens-title">
       <div class="shell">
-        <div class="section-heading reveal">
-          <div>
-            <p class="section-kicker" data-i18n="screensKicker">真实 App 界面</p>
-            <h2 id="screens-title" data-i18n="screensTitle">复杂的事，也可以很清楚</h2>
+        <header class="section-head center reveal">
+          <p class="kicker" data-i18n="screensKicker">真实 App 界面</p>
+          <h2 id="screens-title" class="headline" data-i18n="screensTitle">复杂的事，也可以很清楚</h2>
+          <p class="section-intro" data-i18n="screensIntro">沿用 iPhone 熟悉的交互方式，让信息密度与使用负担保持平衡。</p>
+        </header>
+      </div>
+      <div class="gallery reveal reveal-slide" data-gallery>
+        <div class="gallery-track" data-gallery-track tabindex="0">
+          <button class="shot" type="button" data-image="assets/01-calendar-home-zh.png" data-alt="日历首页">
+            <span class="shot-frame"><img src="assets/01-calendar-home-zh.png" alt="勤记日历首页" loading="lazy" width="1206" height="2622"></span>
+            <span class="shot-caption" data-i18n="screen1">日历与下一班</span>
+          </button>
+          <button class="shot" type="button" data-image="assets/02-shift-editor-zh.png" data-alt="班次编辑与即时估算">
+            <span class="shot-frame"><img src="assets/02-shift-editor-zh.png" alt="勤记班次编辑界面" loading="lazy" width="1206" height="2622"></span>
+            <span class="shot-caption" data-i18n="screen2">班次与即时估算</span>
+          </button>
+          <button class="shot" type="button" data-image="assets/03-earnings-overview-zh.png" data-alt="收入统计">
+            <span class="shot-frame"><img src="assets/03-earnings-overview-zh.png" alt="勤记收入统计" loading="lazy" width="1206" height="2622"></span>
+            <span class="shot-caption" data-i18n="screen3">收入统计</span>
+          </button>
+          <button class="shot" type="button" data-image="assets/04-job-rules-zh.png" data-alt="工资与加成规则">
+            <span class="shot-frame"><img src="assets/04-job-rules-zh.png" alt="勤记工作工资规则" loading="lazy" width="1206" height="2622"></span>
+            <span class="shot-caption" data-i18n="screen4">工资与加成规则</span>
+          </button>
+          <button class="shot" type="button" data-image="assets/05-settings-zh.png" data-alt="工时规则设置">
+            <span class="shot-frame"><img src="assets/05-settings-zh.png" alt="勤记设置界面" loading="lazy" width="1206" height="2622"></span>
+            <span class="shot-caption" data-i18n="screen5">工时规则设置</span>
+          </button>
+          <button class="shot" type="button" data-image="assets/06-income-wall-zh.png" data-alt="年收入与扶养门槛">
+            <span class="shot-frame"><img src="assets/06-income-wall-zh.png" alt="勤记年收入与扶养门槛" loading="lazy" width="1206" height="2622"></span>
+            <span class="shot-caption" data-i18n="screen6">年收入门槛</span>
+          </button>
+          <button class="shot" type="button" data-image="assets/07-china-calendar-zh.png" data-alt="中国大陆节假日与调休">
+            <span class="shot-frame"><img src="assets/07-china-calendar-zh.png" alt="勤记中国大陆日历，标出休与班" loading="lazy" width="1206" height="2622"></span>
+            <span class="shot-caption" data-i18n="screen7">中国大陆节假日与调休</span>
+          </button>
+          <button class="shot" type="button" data-image="assets/08-china-minimum-wage-zh.png" data-alt="省份与最低工资档位">
+            <span class="shot-frame"><img src="assets/08-china-minimum-wage-zh.png" alt="勤记工作设置中的省份与最低工资档位" loading="lazy" width="1206" height="2622"></span>
+            <span class="shot-caption" data-i18n="screen8">省份与最低工资档位</span>
+          </button>
+          <button class="shot" type="button" data-image="assets/09-korea-calendar-ko.png" data-alt="韩国公休日日历">
+            <span class="shot-frame"><img src="assets/09-korea-calendar-ko.png" alt="勤记韩语日历，标出韩国公休日" loading="lazy" width="1206" height="2622"></span>
+            <span class="shot-caption" data-i18n="screen9">韩国公休日日历</span>
+          </button>
+          <button class="shot" type="button" data-image="assets/10-korea-earnings-ko.png" data-alt="周休津贴估算">
+            <span class="shot-frame"><img src="assets/10-korea-earnings-ko.png" alt="勤记韩语收入页，单独列出周休津贴" loading="lazy" width="1206" height="2622"></span>
+            <span class="shot-caption" data-i18n="screen10">周休津贴估算</span>
+          </button>
+        </div>
+        <div class="shell gallery-controls">
+          <p class="gallery-hint" data-i18n="dragHint">横向滑动查看更多 · 点击放大</p>
+          <div class="gallery-buttons">
+            <button class="round-button" type="button" data-gallery-prev aria-label="上一张" data-i18n-aria="galleryPrev">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="round-button" type="button" data-gallery-next aria-label="下一张" data-i18n-aria="galleryNext">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
           </div>
-          <p data-i18n="screensIntro">沿用 iPhone 熟悉的交互方式，让信息密度与使用负担保持平衡。</p>
         </div>
-        <div class="screenshot-track" data-screenshot-track>
-          <button class="screenshot-card is-tall" type="button" data-image="assets/01-calendar-home-zh.png" data-alt="日历首页">
-            <span data-i18n="screen1">日历与下一班</span>
-            <img src="assets/01-calendar-home-zh.png" alt="勤记日历首页" loading="lazy" width="1206" height="2622">
-          </button>
-          <button class="screenshot-card" type="button" data-image="assets/02-shift-editor-zh.png" data-alt="班次编辑与即时估算">
-            <span data-i18n="screen2">班次与即时估算</span>
-            <img src="assets/02-shift-editor-zh.png" alt="勤记班次编辑界面" loading="lazy" width="1206" height="2622">
-          </button>
-          <button class="screenshot-card" type="button" data-image="assets/03-earnings-overview-zh.png" data-alt="收入统计">
-            <span data-i18n="screen3">收入统计</span>
-            <img src="assets/03-earnings-overview-zh.png" alt="勤记收入统计" loading="lazy" width="1206" height="2622">
-          </button>
-          <button class="screenshot-card" type="button" data-image="assets/04-job-rules-zh.png" data-alt="工资与加成规则">
-            <span data-i18n="screen4">工资与加成规则</span>
-            <img src="assets/04-job-rules-zh.png" alt="勤记工作工资规则" loading="lazy" width="1206" height="2622">
-          </button>
-          <button class="screenshot-card" type="button" data-image="assets/05-settings-zh.png" data-alt="工时规则设置">
-            <span data-i18n="screen5">工时规则设置</span>
-            <img src="assets/05-settings-zh.png" alt="勤记设置界面" loading="lazy" width="1206" height="2622">
-          </button>
-          <button class="screenshot-card" type="button" data-image="assets/06-income-wall-zh.png" data-alt="年收入与扶养门槛">
-            <span data-i18n="screen6">年收入门槛</span>
-            <img src="assets/06-income-wall-zh.png" alt="勤记年收入与扶养门槛" loading="lazy" width="1206" height="2622">
-          </button>
-          <button class="screenshot-card" type="button" data-image="assets/07-china-calendar-zh.png" data-alt="中国大陆节假日与调休">
-            <span data-i18n="screen7">中国大陆节假日与调休</span>
-            <img src="assets/07-china-calendar-zh.png" alt="勤记中国大陆日历，标出休与班" loading="lazy" width="1206" height="2622">
-          </button>
-          <button class="screenshot-card" type="button" data-image="assets/08-china-minimum-wage-zh.png" data-alt="省份与最低工资档位">
-            <span data-i18n="screen8">省份与最低工资档位</span>
-            <img src="assets/08-china-minimum-wage-zh.png" alt="勤记工作设置中的省份与最低工资档位" loading="lazy" width="1206" height="2622">
-          </button>
-          <button class="screenshot-card" type="button" data-image="assets/09-korea-calendar-ko.png" data-alt="韩国公休日日历">
-            <span data-i18n="screen9">韩国公休日日历</span>
-            <img src="assets/09-korea-calendar-ko.png" alt="勤记韩语日历，标出韩国公休日" loading="lazy" width="1206" height="2622">
-          </button>
-          <button class="screenshot-card" type="button" data-image="assets/10-korea-earnings-ko.png" data-alt="周休津贴估算">
-            <span data-i18n="screen10">周休津贴估算</span>
-            <img src="assets/10-korea-earnings-ko.png" alt="勤记韩语收入页，单独列出周休津贴" loading="lazy" width="1206" height="2622">
-          </button>
-        </div>
-        <p class="drag-hint" data-i18n="dragHint">横向滑动查看更多 · 点击放大</p>
       </div>
     </section>
 
+    <!-- What's new: one section, a segmented control per release. Without JavaScript all three panels show. -->
+    <section class="whats-new band-gray section" id="whats-new" aria-labelledby="whats-new-title">
+      <div class="shell">
+        <header class="section-head center reveal">
+          <p class="kicker" data-i18n="whatsNewKicker">版本更新</p>
+          <h2 id="whats-new-title" class="headline" data-i18n="whatsNewTitle">每一版，<br>都更懂你的工作。</h2>
+        </header>
+
+        <div class="segmented reveal" role="tablist" aria-labelledby="whats-new-title" data-tabs>
+          <button type="button" role="tab" id="tab-korea" aria-controls="korea" aria-selected="true" data-i18n="tabKorea">27.2 · 韩国</button>
+          <button type="button" role="tab" id="tab-regions" aria-controls="regions" aria-selected="false" tabindex="-1" data-i18n="tabChina">27.1 · 中国大陆</button>
+          <button type="button" role="tab" id="tab-updates" aria-controls="updates" aria-selected="false" tabindex="-1" data-i18n="tabCore">27.0 · 打卡与年收入</button>
+        </div>
+
+        <div class="release" id="korea" role="tabpanel" aria-labelledby="tab-korea" data-panel>
+          <div class="release-head">
+            <p class="kicker" data-i18n="koreaKicker">Ver. 27.2.0 新增</p>
+            <h3 class="release-title" data-i18n="koreaTitle">现在也支持<br>韩国。</h3>
+            <p data-i18n="koreaIntro">勤记加入了韩国的公休日、法定加算、周休津贴和最低工资规则，并新增韩语界面，面向在韩国打工的学生、兼职和排班工作者。规则资料同样随 App 打包，离线运行。</p>
+          </div>
+          <div class="card-grid">
+            <article class="card reveal"><span class="glyph" aria-hidden="true">한</span><h4 data-i18n="k1Title">韩语界面与工作地区</h4><p data-i18n="k1Body">App、小组件、通知和快捷指令都支持韩语。选择韩国后，留学生每周 25 小时、语学研修生 20 小时等上限默认值随之给出，可以按自己的许可随时修改。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">休</span><h4 data-i18n="k2Title">公休日与代休日</h4><p data-i18n="k2Body">新年、春节（설날）、中秋（추석）等公休日在设备上计算，农历节日按韩国历法；代休日（대체공휴일）按法规自动推算，已公布的选举日和临时公休日也已收录。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">+50</span><h4 data-i18n="k3Title">法定加算（5 人以上事业场）</h4><p data-i18n="k3Body">按劳动基准法第五十六条估算：每天超过 8 小时或每周超过 40 小时的延长劳动、22:00–06:00 的夜间劳动各加 50%；休日劳动 8 小时以内加 50%，超出部分加 100%。不足 5 人的事业场可以关闭。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">주</span><h4 data-i18n="k4Title">周休津贴（주휴수당）</h4><p data-i18n="k4Body">一周所定劳动时间达到 15 小时，按“工时 ÷ 40 × 8 小时 × 时薪”（最多 8 小时）按工作分别估算，在收入页单独列出；因为还需满勤等条件，不计入合计。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">₩</span><h4 data-i18n="k5Title">最低工资</h4><p data-i18n="k5Body">收录雇佣劳动部公布的 2024–2027 年全国最低工资（2026 年时薪 10,320 韩元，2027 年 10,700 韩元），时薪低于当年标准时提示。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">세</span><h4 data-i18n="k6Title">年收入基准与工资单</h4><p data-i18n="k6Body">对照扶养家属扣除的年收入 500 万韩元和健康保险被扶养人的 2,000 万韩元；记录工资时可分项填写所得税、地方所得税和四大保险，也能识别韩文工资单和排班表。</p></article>
+          </div>
+        </div>
+
+        <div class="release" id="regions" role="tabpanel" aria-labelledby="tab-regions" data-panel>
+          <div class="release-head">
+            <p class="kicker" data-i18n="regionsKicker">Ver. 27.1.0 新增</p>
+            <h3 class="release-title" data-i18n="regionsTitle">现在也支持<br>中国大陆。</h3>
+            <p data-i18n="regionsIntro">在日本之外，勤记加入了中国大陆的节假日、加班工资和最低工资规则，面向排班和兼职工作者，也面向来华留学生。规则资料随 App 打包，同样离线运行。</p>
+          </div>
+          <div class="card-grid">
+            <article class="card reveal"><span class="glyph" aria-hidden="true">⌖</span><h4 data-i18n="r1Title">选择工作地区</h4><p data-i18n="r1Body">在初始设置或“我的 › 工时规则 › 工作地区”中选择日本或中国大陆。节假日、加班工资、最低工资、年收入门槛和扣款项目随之切换，已有记录和金额不会被修改或换算。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">休</span><h4 data-i18n="r2Title">节假日与调休</h4><p data-i18n="r2Body">法定节假日在设备上计算，并内置国务院办公厅公布的 2024–2027 年放假调休安排，日历上直接标出“休”和“班”。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">%</span><h4 data-i18n="r3Title">法定加班工资</h4><p data-i18n="r3Body">开启后按劳动法第四十四条估算：每天超过 8 小时或每周超过 40 小时的部分按 150%，休息日 200%，法定节假日 300%。休息日可以按国家作息。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">¥</span><h4 data-i18n="r4Title">各省最低工资</h4><p data-i18n="r4Body">收录人社部公布的 31 个省级地区及深圳的最低工资标准（截至 2026 年 10 月 1 日），按你选择的档位提示时薪是否低于小时最低工资。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">税</span><h4 data-i18n="r5Title">个税门槛与工资单</h4><p data-i18n="r5Body">对照 6 万元基本减除费用，以及年收入超过 12 万元时可能需要办理的年度汇算；记录工资时可分项填写个税、社保和住房公积金，也能识别中文工资单。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">8h</span><h4 data-i18n="r6Title">学生与兼职的工时上限</h4><p data-i18n="r6Body">按用途给出每周上限默认值：非全日制 24 小时，在校学生和来华留学生 8 小时。你可以随时按自己的情况修改。</p></article>
+          </div>
+        </div>
+
+        <div class="release" id="updates" role="tabpanel" aria-labelledby="tab-updates" data-panel>
+          <div class="release-head">
+            <p class="kicker" data-i18n="updatesKicker">Ver. 27.0.0 新增</p>
+            <h3 class="release-title" data-i18n="updatesTitle">上下班更快，<br>全年收入也心里有数。</h3>
+            <p data-i18n="updatesIntro">这一版把每天最常做的事缩短到一步，并把一年的收入放到同一张表里看。所有新功能同样离线运行。</p>
+          </div>
+          <div class="card-grid">
+            <article class="card reveal"><span class="glyph" aria-hidden="true">↦</span><h4 data-i18n="u1Title">一键打卡与实时活动</h4><p data-i18n="u1Body">首页一键上下班，自动记下实际时间。进行中的班次显示在锁屏和灵动岛，也可以从控制中心或快捷指令打卡。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">¥</span><h4 data-i18n="u2Title">年收入与扶养门槛</h4><p data-i18n="u2Body">汇总今年已收入和已排班的收入并预测全年，对照社保、住民税、扶养扣除等常见门槛，每项都注明出处。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">▦</span><h4 data-i18n="u3Title">排班表截图导入</h4><p data-i18n="u3Body">选一张店里排班表的截图，在本机识别出日期和时间，逐条核对后保存。与已有班次重叠的不会被保存。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">◱</span><h4 data-i18n="u4Title">主屏小组件</h4><p data-i18n="u4Body">不打开 App 也能看到下一班和本周工时，计算方式与首页一致，长期休假期间同样按近 7 天显示。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">↺</span><h4 data-i18n="u5Title">换机直接恢复</h4><p data-i18n="u5Body">在新手机第一次打开时，就能选择之前导出的备份，恢复全部工作、班次和工资记录，跳过初始设置。</p></article>
+            <article class="card reveal"><span class="glyph" aria-hidden="true">Aa</span><h4 data-i18n="u6Title">大屏与无障碍</h4><p data-i18n="u6Body">宽屏下日历和收入分成两栏；超大字号自动改为竖排，状态颜色在白底上更易读，VoiceOver 可读出完整信息。</p></article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacy: dark band, the promise in one line and four facts. -->
+    <section class="privacy band-dark section" id="privacy" aria-labelledby="privacy-title">
+      <div class="shell narrow center">
+        <div class="privacy-mark reveal" data-scale-in aria-hidden="true">
+          <svg viewBox="0 0 64 64"><path d="M32 6 12 13.5v15.8C12 43 20.6 53.6 32 58c11.4-4.4 20-15 20-28.7V13.5L32 6Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><rect x="23" y="29" width="18" height="14" rx="3" fill="currentColor"/><path d="M26.5 29v-3.2a5.5 5.5 0 0 1 11 0V29" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        </div>
+        <p class="kicker reveal" data-i18n="privacyKicker">隐私，不是附加选项</p>
+        <h2 id="privacy-title" class="display gradient-light reveal" data-i18n="privacyTitle">你的工作与工资，<br>只属于你。</h2>
+        <p class="lead-dark reveal" data-i18n="privacyBody">核心功能不发起网络请求，不要求注册，不内置云同步、广告、分析或追踪。只有你主动点击时，GitHub 与官网才会在浏览器中打开。</p>
+        <a class="chevron-link on-dark reveal" href="privacy.html"><span data-i18n="privacyLink">阅读隐私说明</span></a>
+      </div>
+      <div class="shell privacy-grid">
+        <div class="fact reveal">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 15 16 6l11 9v11a2 2 0 0 1-2 2h-5v-8h-8v8H7a2 2 0 0 1-2-2V15Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>
+          <strong data-i18n="p1Title">本地优先</strong><small data-i18n="p1Body">离线也能完整使用</small>
+        </div>
+        <div class="fact reveal">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="11" r="5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M6 27c1.2-5.2 5.2-8 10-8s8.8 2.8 10 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="m4 4 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <strong data-i18n="p2Title">无需账号</strong><small data-i18n="p2Body">打开 App 就能开始</small>
+        </div>
+        <div class="fact reveal">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 16s4.8-9 13-9 13 9 13 9-4.8 9-13 9S3 16 3 16Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="16" cy="16" r="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m5 27 22-22" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <strong data-i18n="p3Title">无行为追踪</strong><small data-i18n="p3Body">不建立广告画像</small>
+        </div>
+        <div class="fact reveal">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 4H6a2 2 0 0 0-2 2v3M23 4h3a2 2 0 0 1 2 2v3M9 28H6a2 2 0 0 1-2-2v-3M23 28h3a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M11 11v3M21 11v3M16 11v7h-2M11.5 21.5c2.6 2 6.4 2 9 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <strong data-i18n="p4Title">可选隐私锁</strong><small data-i18n="p4Body">Face ID 或设备密码保护</small>
+        </div>
+      </div>
+    </section>
+
+    <!-- Languages and currencies. -->
     <section class="languages section" aria-labelledby="languages-title">
-      <div class="shell language-panel reveal">
-        <div>
-          <p class="section-kicker" data-i18n="languageKicker">语言和币种，由你决定</p>
-          <h2 id="languages-title" data-i18n="languageTitle">简体中文 · 繁體中文<br>日本語 · 한국어 · English</h2>
-          <div class="currency-cloud" aria-label="Supported currency examples">
-            <span>JPY</span><span>CNY</span><span>USD</span><span>EUR</span><span>KRW</span><span>TWD</span><span>HKD</span><span>GBP</span><span>＋</span>
-          </div>
+      <div class="shell narrow center">
+        <p class="kicker reveal" data-i18n="languageKicker">语言和币种，由你决定</p>
+        <h2 id="languages-title" class="headline gradient-brand reveal" data-i18n="languageTitle">简体中文 · 繁體中文<br>日本語 · 한국어 · English</h2>
+        <p class="section-intro reveal" data-i18n="languageBody">App 界面支持五种语言，并可搜索选择常用及更多 ISO 币种。修改后，工资、收入、日历详情和 PDF 月报都会使用新币种显示；已有金额不会被擅自按汇率换算。</p>
+      </div>
+      <div class="marquee reveal" aria-label="Supported currency examples">
+        <div class="marquee-track">
+          <span>JPY ¥</span><span>CNY ¥</span><span>KRW ₩</span><span>USD $</span><span>EUR €</span><span>TWD NT$</span><span>HKD HK$</span><span>GBP £</span><span>AUD A$</span><span>SGD S$</span><span>THB ฿</span><span>VND ₫</span>
+          <span aria-hidden="true">JPY ¥</span><span aria-hidden="true">CNY ¥</span><span aria-hidden="true">KRW ₩</span><span aria-hidden="true">USD $</span><span aria-hidden="true">EUR €</span><span aria-hidden="true">TWD NT$</span><span aria-hidden="true">HKD HK$</span><span aria-hidden="true">GBP £</span><span aria-hidden="true">AUD A$</span><span aria-hidden="true">SGD S$</span><span aria-hidden="true">THB ฿</span><span aria-hidden="true">VND ₫</span>
         </div>
-        <p data-i18n="languageBody">App 界面支持五种语言，并可搜索选择常用及更多 ISO 币种。修改后，工资、收入、日历详情和 PDF 月报都会使用新币种显示；已有金额不会被擅自按汇率换算。</p>
       </div>
     </section>
 
-    <section class="download section" id="download" aria-labelledby="download-title">
-      <div class="shell download-panel reveal">
-        <img class="download-icon" src="assets/app-icon.png" alt="勤记图标" width="152" height="152">
-        <div class="download-copy">
-          <p class="section-kicker light" data-i18n="downloadKicker">开发进度</p>
-          <h2 id="download-title" data-i18n="downloadTitle">把每一份努力，认真记下来。</h2>
-          <p data-i18n="downloadBody">iPhone 版正在为首次发布做准备。Android 版已列入正式开发计划。</p>
-        </div>
-        <div class="platforms">
-          <div class="platform-card platform-ios">
+    <!-- Download / status. -->
+    <section class="download band-gray section" id="download" aria-labelledby="download-title">
+      <div class="shell narrow center">
+        <img class="download-icon reveal" src="assets/app-icon.png" alt="勤记图标" width="128" height="128">
+        <p class="kicker reveal" data-i18n="downloadKicker">开发进度</p>
+        <h2 id="download-title" class="display reveal" data-i18n="downloadTitle">把每一份努力，认真记下来。</h2>
+        <p class="section-intro reveal" data-i18n="downloadBody">iPhone 版正在为首次发布做准备。Android 版已列入正式开发计划。</p>
+        <div class="platforms reveal">
+          <div class="platform">
             <span class="platform-icon" aria-hidden="true">
               <svg viewBox="0 0 48 48" focusable="false">
                 <path fill="currentColor" d="M31.4 11.2c2-2.2 2.9-5.1 2.6-8-2.8.1-6 1.9-8 4.1-1.8 2-3 4.9-2.5 7.6 3 .2 5.9-1.5 7.9-3.7Z"/>
                 <path fill="currentColor" d="M38.4 25.5c0-5.4 4.4-8 4.6-8.1-2.5-3.7-6.5-4.2-7.9-4.3-3.4-.3-6.6 2-8.3 2-1.8 0-4.5-2-7.4-1.9-3.8.1-7.4 2.2-9.4 5.5-4 7-.9 17.4 2.9 23.1 1.9 2.8 4.2 5.9 7.2 5.8 2.9-.1 4-1.9 7.5-1.9 3.5 0 4.5 1.9 7.6 1.8 3.1-.1 5.1-2.8 7-5.6 2.2-3.2 3.1-6.3 3.1-6.5-.1 0-6.9-2.7-6.9-9.9Z"/>
               </svg>
             </span>
-            <span><small>iOS · Ver. 27.1.0</small><strong data-i18n="iosPreparing">首发准备中</strong></span>
-            <i data-i18n="soonBadge">即将上线</i>
+            <span class="platform-text"><small>iOS · Ver. 27.2.0</small><strong data-i18n="iosPreparing">首发准备中</strong></span>
+            <i class="badge" data-i18n="soonBadge">即将上线</i>
           </div>
-          <div class="platform-card platform-android">
+          <div class="platform">
             <span class="platform-icon" aria-hidden="true">
               <svg viewBox="0 0 48 48" focusable="false">
                 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">
@@ -432,8 +393,8 @@
                 <circle cx="29" cy="15.5" r="1.6" fill="currentColor"/>
               </svg>
             </span>
-            <span><small>Android</small><strong data-i18n="androidDeveloping">正在开发</strong></span>
-            <i data-i18n="planBadge">开发计划</i>
+            <span class="platform-text"><small>Android</small><strong data-i18n="androidDeveloping">正在开发</strong></span>
+            <i class="badge badge-muted" data-i18n="planBadge">开发计划</i>
           </div>
         </div>
       </div>
@@ -441,23 +402,23 @@
   </main>
 
   <footer class="site-footer">
-    <div class="shell footer-grid">
-      <div>
+    <div class="shell">
+      <p class="footer-note" data-i18n="footerNote">记录、估算与风险提醒工具，不构成法律、税务或行政建议。</p>
+      <div class="footer-row">
         <a class="brand footer-brand" href="#top">
-          <img src="assets/app-icon.png" alt="" width="42" height="42">
-          <span><strong data-i18n="brand">勤记</strong><small>Work &amp; Shift Log</small></span>
+          <img src="assets/app-icon.png" alt="" width="22" height="22">
+          <strong data-i18n="brand">勤记</strong>
         </a>
-        <p data-i18n="footerNote">记录、估算与风险提醒工具，不构成法律、税务或行政建议。</p>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="privacy.html" data-i18n="footerPrivacy">隐私说明</a>
+          <a href="support.html" data-i18n="footerSupport">支持与帮助</a>
+          <a href="https://github.com/YTSakura233/shiftlog-japan-ios" target="_blank" rel="noopener" data-i18n="footerGithub">GitHub</a>
+        </nav>
       </div>
-      <div class="footer-links">
-        <a href="privacy.html" data-i18n="footerPrivacy">隐私说明</a>
-        <a href="support.html" data-i18n="footerSupport">支持与帮助</a>
-        <a href="https://github.com/YTSakura233/shiftlog-japan-ios" target="_blank" rel="noopener" data-i18n="footerGithub">GitHub</a>
+      <div class="footer-bottom">
+        <span>Copyright © <span data-year></span> 勤记</span>
+        <span data-i18n="madeFor">为在日本、中国大陆和韩国的生活与工作而做。</span>
       </div>
-    </div>
-    <div class="shell footer-bottom">
-      <span>© <span data-year></span> 勤记</span>
-      <span data-i18n="madeFor">为在日本、中国大陆和韩国的生活与工作而做。</span>
     </div>
   </footer>
 

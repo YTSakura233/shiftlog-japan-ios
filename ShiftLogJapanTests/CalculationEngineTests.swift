@@ -1651,4 +1651,48 @@ final class CalculationEngineTests: XCTestCase {
         XCTAssertEqual(shift.status, .completed)
         XCTAssertNil(ClockService.openShift(in: [shift]))
     }
+
+    /// The calendar only checks the shifts around a page; the result must match checking all of them.
+    @MainActor
+    func testCalendarBreachesMatchCheckingEveryShift() throws {
+        let schema = Schema([Job.self, Shift.self, ShiftBreak.self, UserSettings.self, VacationPeriod.self])
+        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)])
+        let context = ModelContext(container)
+        let calendar = Calendar.current
+        let origin = calendar.date(from: DateComponents(year: 2026, month: 1, day: 1))!
+        let jobID = UUID()
+        var shifts: [Shift] = [], breaks: [ShiftBreak] = []
+        for day in stride(from: 0, to: 365, by: 2) {
+            // 22:00 to 04:00 or later, so shifts cross days, weeks and months.
+            let start = calendar.date(byAdding: .hour, value: 22, to: calendar.date(byAdding: .day, value: day, to: origin)!)!
+            let shift = Shift(jobID: jobID, scheduledStart: start, scheduledEnd: start.addingTimeInterval(Double(6 + day % 5) * 3_600))
+            let pause = ShiftBreak(shiftID: shift.id, isActual: false, start: start.addingTimeInterval(3_600), end: start.addingTimeInterval(5_400))
+            context.insert(shift); context.insert(pause)
+            shifts.append(shift); breaks.append(pause)
+        }
+        let cancelled = Shift(jobID: jobID, scheduledStart: origin, scheduledEnd: origin.addingTimeInterval(8 * 3_600))
+        cancelled.status = .cancelled
+        context.insert(cancelled)
+        let vacation = VacationPeriod(name: "Summer", startDate: calendar.date(byAdding: .day, value: 200, to: origin)!, endDate: calendar.date(byAdding: .day, value: 240, to: origin)!, allowedMinutesPerSevenDays: 20 * 60)
+        context.insert(vacation)
+        let settings = UserSettings()
+        settings.workLimitEnabled = true
+        settings.rollingSevenDayCheckEnabled = true
+        settings.weeklyLimitMinutes = 25 * 60
+        context.insert(settings)
+
+        let data = CalendarData(shifts: [cancelled] + shifts, jobs: [], breaks: breaks, settings: settings, vacationPeriods: [vacation])
+        XCTAssertEqual(data.entries.count, shifts.count)
+        XCTAssertEqual(data.entries.first?.minutes, 330)
+
+        var found = 0
+        for month in 0..<12 {
+            let range = calendar.withFirstWeekday(settings.weekStartDay).monthGridInterval(containing: calendar.date(byAdding: .month, value: month, to: origin)!)
+            let standard = WorkLimitEngine.exceededIntervals(overlapping: range, shifts: data.intervals, limitMinutes: 25 * 60, weekStartDay: settings.weekStartDay, includeRollingSevenDays: true)
+            let expected = WorkLimitEngine.applyingVacationOverrides(to: standard, overlapping: range, shifts: data.intervals, vacations: data.vacations)
+            XCTAssertEqual(data.workLimitBreaches(overlapping: range), expected)
+            found += expected.count
+        }
+        XCTAssertGreaterThan(found, 0)
+    }
 }

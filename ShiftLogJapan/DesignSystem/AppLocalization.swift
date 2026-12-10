@@ -34,6 +34,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
 enum AppLocalization {
     private static let current = Mutex<Locale>(.current)
+    private static let bundles = Mutex<[String: Bundle]>([:])
 
     /// The in-app language. `RootView` keeps it in step with `UserSettings.localeCode`, so code
     /// outside a view's environment (error messages, alerts) follows the app's language rather
@@ -48,14 +49,19 @@ enum AppLocalization {
     }
 
     static func string(_ key: String, defaultValue: String, locale: Locale) -> String {
-        let resource = supportedResource(for: locale)
-        guard
-            let path = Bundle.main.path(forResource: resource, ofType: "lproj"),
-            let bundle = Bundle(path: path)
-        else {
-            return defaultValue
-        }
+        guard let bundle = bundle(for: supportedResource(for: locale)) else { return defaultValue }
         return bundle.localizedString(forKey: key, value: defaultValue, table: nil)
+    }
+
+    /// Kept open: a bundle that is released after each lookup reads its strings from disk every time.
+    private static func bundle(for resource: String) -> Bundle? {
+        bundles.withLock { bundles in
+            if let bundle = bundles[resource] { return bundle }
+            guard let path = Bundle.main.path(forResource: resource, ofType: "lproj") else { return nil }
+            let bundle = Bundle(path: path)
+            bundles[resource] = bundle
+            return bundle
+        }
     }
 
     static func supportedResource(for locale: Locale) -> String {

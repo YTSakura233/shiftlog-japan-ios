@@ -17,8 +17,12 @@ final class PeriodPagerModel {
     fileprivate private(set) var position = 0.0
     /// The dates of pages that were just left and may still be on screen.
     fileprivate private(set) var leaving: [Int: Date] = [:]
-    /// The pages on either side exist only from the start of a drag until the strip is at rest.
-    fileprivate private(set) var showsNeighbours = false
+    /// True from the start of a drag until the page has arrived. The pager is then as tall as its
+    /// tallest page, not just the current one.
+    fileprivate private(set) var isSliding = false
+    /// The page whose neighbours exist. They are made while the strip is at rest, so neither the start
+    /// of a drag nor the turn itself has to wait for a page to be built.
+    fileprivate private(set) var preparedPage = 0
     /// Distance between two pages: the pager's width plus the gap.
     fileprivate var stride: CGFloat = 0
 
@@ -47,7 +51,8 @@ final class PeriodPagerModel {
 
     fileprivate func drag(_ translation: CGFloat) {
         guard stride > 0 else { return }
-        if !showsNeighbours { showsNeighbours = true }
+        if !isSliding { isSliding = true }
+        if preparedPage != page { preparedPage = page } // Caught before the last turn came to rest.
         settleCount += 1 // A settle that is still running must not remove the pages being dragged.
         let offset = max(-1, min(1, Double(translation / stride)))
         withAnimation(AppMotion.tracking) { position = Double(page) - offset }
@@ -56,13 +61,19 @@ final class PeriodPagerModel {
     fileprivate func settle(after change: () -> Void = {}) {
         settleCount += 1
         let current = settleCount
-        withAnimation(AppMotion.page, completionCriteria: .removed) {
+        withAnimation(AppMotion.page) {
             change()
             position = Double(page)
-        } completion: { [self] in
+        }
+        // By now the page has arrived. The animation's own completion comes about half a second later,
+        // after movement too small to see, and the next swipe often starts before that.
+        Task {
+            try? await Task.sleep(for: .seconds(0.4))
             guard current == settleCount else { return }
-            showsNeighbours = false
-            leaving = [:]
+            // Only real changes: assigning an equal value would still update the pager.
+            if isSliding { isSliding = false }
+            if !leaving.isEmpty { leaving = [:] }
+            if preparedPage != page { preparedPage = page }
         }
     }
 
@@ -77,9 +88,14 @@ final class PeriodPagerModel {
 
 /// Shows one calendar period and slides to the next or previous one, following the finger.
 /// With Reduce Motion on, periods cross-fade in place.
-struct PeriodPager<PeriodID: Hashable, Page: View>: View {
+struct PeriodPager<PeriodID: Hashable, Version: Equatable & Sendable, Page: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The neighbours wait until the pager itself is on screen.
+    @State private var hasAppeared = false
     let model: PeriodPagerModel
+    /// Everything besides the date that pages are made from. A page is only built again when its date
+    /// or this changes, so turning the page doesn't rebuild the ones that are already there.
+    let version: Version
     /// Space between two pages, so a neighbour starts beyond the edge of the screen.
     var gap: CGFloat = 32
     /// The same value for every date that shows the same page.
@@ -93,9 +109,15 @@ struct PeriodPager<PeriodID: Hashable, Page: View>: View {
         let date: Date
     }
 
+    /// Identifies a page's contents: a jump to a distant date replaces a neighbour that was prepared.
+    private struct PageID: Hashable {
+        let page: Int?
+        let period: PeriodID
+    }
+
     private var items: [Item] {
         var dates = model.leaving
-        if model.showsNeighbours {
+        if hasAppeared, !reduceMotion, model.preparedPage == model.page {
             for step in [-1, 1] where dates[model.page + step] == nil { dates[model.page + step] = neighbour(step) }
         }
         dates[model.page] = model.date
@@ -103,22 +125,60 @@ struct PeriodPager<PeriodID: Hashable, Page: View>: View {
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
+        StripLayout {
             ForEach(items) { item in
                 let isCurrent = item.id == model.page
-                content(item.date)
+                PeriodPage(date: item.date, version: version, content: content)
+                    .equatable()
+                    // Moves each page as one picture. Otherwise every text and dot on it gets a new
+                    // position on every frame, which alone can take up a 120 Hz frame.
+                    .geometryGroup()
+                    .compositingGroup()
                     // Sliding pages keep their place on the strip for as long as they exist; only
                     // the cross-fade replaces the page in place.
-                    .id(reduceMotion ? AnyHashable(periodID(item.date)) : AnyHashable(item.id))
+                    .id(PageID(page: reduceMotion ? nil : item.id, period: periodID(item.date)))
                     .transition(reduceMotion ? .opacity : .identity)
                     .offset(x: CGFloat(item.id) * model.stride)
                     .allowsHitTesting(isCurrent)
                     .accessibilityHidden(!isCurrent)
+                    .layoutValue(key: SetsStripHeight.self, value: isCurrent || model.isSliding || model.leaving[item.id] != nil)
             }
         }
         .frame(maxWidth: .infinity)
         .modifier(StripOffset(model: model))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.stride = $0 + gap }
+        .task { hasAppeared = true }
+    }
+}
+
+private struct PeriodPage<Version: Equatable & Sendable, Content: View>: View, Equatable {
+    let date: Date
+    let version: Version
+    let content: (Date) -> Content
+
+    var body: some View { content(date) }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.date == rhs.date && lhs.version == rhs.version
+    }
+}
+
+private struct SetsStripHeight: LayoutValueKey {
+    static let defaultValue = true
+}
+
+/// Puts all pages in the same place, at the pager's width. Prepared neighbours don't count towards the
+/// height, so a longer week next door leaves no empty space under this one.
+private struct StripLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let sizes = subviews.filter { $0[SetsStripHeight.self] }.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) }
+        return CGSize(width: proposal.width ?? sizes.map(\.width).max() ?? 0, height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        for subview in subviews {
+            subview.place(at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top, proposal: ProposedViewSize(width: bounds.width, height: nil))
+        }
     }
 }
 

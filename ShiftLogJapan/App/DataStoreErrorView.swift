@@ -25,7 +25,7 @@ struct DataStoreErrorView: View {
                 Button(action: retry) {
                     Text("store.error.retry").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .glassButton(prominent: true)
                 .controlSize(.large)
                 .accessibilityIdentifier("store.error.retry")
 
@@ -44,13 +44,13 @@ struct DataStoreErrorView: View {
                         .textSelection(.enabled)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .appCard()
             }
             .padding(24)
             .frame(maxWidth: 520)
             .frame(maxWidth: .infinity)
         }
+        .appBackdrop()
         .accessibilityIdentifier("store.error")
     }
 }

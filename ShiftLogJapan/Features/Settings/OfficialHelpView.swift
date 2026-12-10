@@ -57,7 +57,7 @@ struct OfficialHelpView: View {
     }
 
     var body: some View {
-        List {
+        GlassList {
             Section("help.official") {
                 ForEach(resources, id: \.title) { resource in
                     DisclosureGroup {

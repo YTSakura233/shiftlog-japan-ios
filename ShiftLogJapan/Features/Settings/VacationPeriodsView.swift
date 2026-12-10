@@ -9,7 +9,7 @@ struct VacationPeriodsView: View {
     @State private var showingNewPeriod = false
 
     var body: some View {
-        List {
+        GlassList {
             if periods.isEmpty {
                 ContentUnavailableView(
                     "vacation.empty",
@@ -105,13 +105,13 @@ private struct VacationPeriodEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            GlassForm {
                 Section("vacation.details") {
-                    TextField("vacation.name", text: $name)
+                    TextField("vacation.name", text: $name).glassField()
                         .accessibilityIdentifier("vacation.name")
-                    DatePicker("vacation.start", selection: $startDate, displayedComponents: .date)
+                    DateField("vacation.start", selection: $startDate)
                         .accessibilityIdentifier("vacation.start")
-                    DatePicker("vacation.end", selection: $endDate, in: startDate..., displayedComponents: .date)
+                    DateField("vacation.end", selection: $endDate, in: startDate...Date.distantFuture)
                         .accessibilityIdentifier("vacation.end")
                     DurationField("vacation.sevenDayLimit", minutes: $allowedMinutesPerSevenDays, in: 0...4_800)
                         .accessibilityIdentifier("vacation.sevenDayLimit")

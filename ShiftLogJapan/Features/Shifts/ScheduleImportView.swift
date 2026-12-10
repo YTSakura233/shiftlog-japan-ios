@@ -22,7 +22,7 @@ struct ScheduleImportView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            GlassForm {
                 Section {
                     PhotosPicker(selection: $photo, matching: .images) {
                         Label("import.pick", systemImage: "photo.on.rectangle")
@@ -42,6 +42,7 @@ struct ScheduleImportView: View {
                             Text("common.choose").tag(nil as UUID?)
                             ForEach(jobs.filter(\.isActive)) { Text($0.displayName).tag(Optional($0.id)) }
                         }
+                        .glassButton()
                     }
                     Section {
                         ForEach(drafts) { draft in

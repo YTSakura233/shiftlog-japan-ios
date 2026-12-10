@@ -16,7 +16,7 @@ struct JobsView: View {
                 if jobs.isEmpty {
                     ContentUnavailableView("job.empty", systemImage: "briefcase", description: Text("job.empty.description"))
                 } else {
-                    List {
+                    GlassList(showsBackdrop: false) {
                         ForEach(jobs) { job in
                             Button { editingJob = job } label: {
                                 HStack(spacing: 12) {
@@ -46,6 +46,8 @@ struct JobsView: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .appBackdrop()
             .navigationTitle("tab.jobs")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -180,7 +182,7 @@ struct JobEditorView: View {
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-                Form {
+                GlassForm {
                     if !issues.isEmpty {
                         Section {
                             FormErrorSummary(issues: issues)
@@ -189,12 +191,12 @@ struct JobEditorView: View {
                         .id(FieldID.errorSummary)
                     }
                     Section("job.section.basic") {
-                        TextField("job.name", text: $name)
+                        TextField("job.name", text: $name).glassField()
                             .accessibilityIdentifier(FieldID.name)
                         if let issue = issue(for: FieldID.name) { InlineFieldError(message: issue.message) }
-                        TextField("job.employer", text: $employer)
-                        TextField("job.location", text: $location)
-                        TextField("job.address", text: $address)
+                        TextField("job.employer", text: $employer).glassField()
+                        TextField("job.location", text: $location).glassField()
+                        TextField("job.address", text: $address).glassField()
                         // Korea has one national minimum wage: nothing to choose.
                         if subdivisionChoices.count > 1 {
                             Picker(region.text("job.prefecture"), selection: $prefectureCode) {
@@ -203,6 +205,7 @@ struct JobEditorView: View {
                                     Text(prefecture.localizedName(locale: locale)).tag(prefecture.code)
                                 }
                             }
+                            .glassButton()
                             .accessibilityIdentifier("job.prefecture")
                             .onChange(of: prefectureCode) { _, _ in minimumWageTier = 1 }
                         }
@@ -216,6 +219,7 @@ struct JobEditorView: View {
                                     )).tag(band.tier)
                                 }
                             }
+                            .glassButton()
                             .accessibilityIdentifier("job.minimumWageTier")
                             Text("minimumWage.tier.note").font(.caption).foregroundStyle(.secondary)
                         }
@@ -233,7 +237,7 @@ struct JobEditorView: View {
                     .id(FieldID.name)
 
                     Section("job.section.wage") {
-                        HStack {
+                        HStack(spacing: 4) {
                             TextField("job.hourly.placeholder", text: $hourlyText)
                                 .keyboardType(.decimalPad)
                                 .focused($wageFieldFocused)
@@ -243,6 +247,7 @@ struct JobEditorView: View {
                             Text(String(format: AppLocalization.string("job.hourly.unit.format"), currencyCode))
                                 .foregroundStyle(.secondary)
                         }
+                        .glassField()
                         if let issue = issue(for: FieldID.wage) { InlineFieldError(message: issue.message) }
                         minimumWageNotice
                         Toggle(region.text("job.deepNight"), isOn: $deepNightPremium)
@@ -261,6 +266,7 @@ struct JobEditorView: View {
                                 }
                                 ForEach(1...7, id: \.self) { Text(weekdayName($0)).tag($0) }
                             }
+                            .glassButton()
                             .accessibilityIdentifier("job.restDay")
                         }
                         Toggle(isOn: $holidayPremium) {
@@ -282,6 +288,7 @@ struct JobEditorView: View {
                             Text("round.nearest").tag(RoundingDirection.nearest)
                             Text("round.up").tag(RoundingDirection.up)
                         }
+                        .glassButton()
                         if roundingDirection == .down && roundingInterval > 1 {
                             // Wages are owed for every minute worked; rounding each day's hours down
                             // is generally not allowed, so say so where it is chosen.
@@ -308,6 +315,7 @@ struct JobEditorView: View {
                             Text("transport.manual").tag(TransportKind.manual)
                             Text("transport.commuterPass").tag(TransportKind.commuterPass)
                         }
+                        .glassButton()
                         if transportKind == .perShift {
                             MoneyField("shift.transport", amount: $transport, currencyCode: currencyCode, maximum: 1_000_000, accessibilityID: "job.transport")
                         }
@@ -326,6 +334,7 @@ struct JobEditorView: View {
                             Text("pay.period.weekly").tag(PayPeriodKind.weekly)
                             Text("pay.period.biweekly").tag(PayPeriodKind.biweekly)
                         }
+                        .glassButton()
                         if payPeriodKind == .monthly {
                             IntegerField("job.closingDay", value: $payClosingDay, in: 1...31)
                                 .accessibilityIdentifier("job.closingDay")
@@ -335,12 +344,14 @@ struct JobEditorView: View {
                             Picker("pay.period.weekStart", selection: $payWeekStartDay) {
                                 ForEach(1...7, id: \.self) { Text(weekdayName($0)).tag($0) }
                             }
+                            .glassButton()
                             if payPeriodKind == .biweekly {
-                                DatePicker("pay.period.anchor", selection: $payPeriodAnchor, displayedComponents: .date)
+                                DateField("pay.period.anchor", selection: $payPeriodAnchor)
                             }
                             Picker("job.payWeekday", selection: $payWeekday) {
                                 ForEach(1...7, id: \.self) { Text(weekdayName($0)).tag($0) }
                             }
+                            .glassButton()
                         }
                         Toggle("job.payReminder", isOn: $payReminderEnabled)
                         if payReminderEnabled {
@@ -366,7 +377,7 @@ struct JobEditorView: View {
                             }
                         }
                     }
-                    Section("shift.notes") { TextField("shift.notes.placeholder", text: $notes, axis: .vertical) }
+                    Section("shift.notes") { TextField("shift.notes.placeholder", text: $notes, axis: .vertical).glassField() }
                 }
                 .onChange(of: scrollRequest) { _, _ in
                     withAnimation { proxy.scrollTo(FieldID.errorSummary, anchor: .top) }

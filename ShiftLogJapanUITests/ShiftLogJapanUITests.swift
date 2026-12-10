@@ -268,6 +268,40 @@ import XCTest
         XCTAssertEqual(chip.value as? String, "10:37")
     }
 
+    func testShiftDateIsChosenInTheCalendarPopover() {
+        let app = launch()
+        app.buttons["shift.add"].tap()
+
+        let chip = app.descendants(matching: .any)["shift.start"].buttons["date.chip"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 2))
+        let original = chip.value as? String
+        chip.tap()
+        let calendar = app.datePickers.firstMatch
+        XCTAssertTrue(calendar.waitForExistence(timeout: 2))
+        // Any day but today, in the month that is showing.
+        let otherDay = Calendar.current.component(.day, from: Date()) == 15 ? "16" : "15"
+        calendar.staticTexts[otherDay].firstMatch.tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.12)).tap()
+        XCTAssertTrue(calendar.waitForNonExistence(timeout: 2))
+        XCTAssertNotEqual(chip.value as? String, original)
+        XCTAssertTrue((chip.value as? String)?.contains(otherDay) == true, "\(String(describing: chip.value))")
+    }
+
+    func testSwitchesInFormsCanBeTurnedOnAndOff() {
+        let app = launch()
+        app.buttons["shift.add"].tap()
+        let confirmed = app.switches["shift.actual.confirmed"]
+        for _ in 0..<4 where !confirmed.exists || !confirmed.isHittable { app.swipeUp() }
+        XCTAssertEqual(app.switches.matching(identifier: "shift.actual.confirmed").count, 1)
+        XCTAssertFalse(confirmed.label.isEmpty)
+        XCTAssertEqual(confirmed.value as? String, "0")
+        // The form merges the row into one element; the switch itself is at its trailing end.
+        confirmed.switches.firstMatch.tap()
+        XCTAssertEqual(confirmed.value as? String, "1")
+        confirmed.switches.firstMatch.tap()
+        XCTAssertEqual(confirmed.value as? String, "0")
+    }
+
     func testShiftEndRouteOpensActualWorkConfirmation() {
         let app = launch(shiftConfirmation: true)
 
@@ -443,7 +477,7 @@ import XCTest
         let title = app.staticTexts["calendar.period.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 3))
         let originalMonth = title.label
-        app.scrollViews.firstMatch.swipeLeft()
+        swipeLeft(below: title, by: 120)
         XCTAssertNotEqual(title.label, originalMonth)
 
         let week = app.segmentedControls.buttons["Week"]
@@ -451,8 +485,70 @@ import XCTest
         week.tap()
         XCTAssertTrue(app.staticTexts["calendar.period.subtitle"].waitForExistence(timeout: 2))
         let originalWeek = title.label
-        app.scrollViews.firstMatch.swipeLeft()
+        swipeLeft(below: title, by: 120)
         XCTAssertNotEqual(title.label, originalWeek)
+    }
+
+    /// Swipes left on a line `offset` points below (or above, if negative) the calendar's title.
+    private func swipeLeft(below title: XCUIElement, by offset: CGFloat) {
+        let center = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        center.withOffset(CGVector(dx: 120, dy: offset)).press(
+            forDuration: 0.02,
+            thenDragTo: center.withOffset(CGVector(dx: -140, dy: offset)),
+            withVelocity: .fast,
+            thenHoldForDuration: 0
+        )
+    }
+
+    func testSwipesOutsideTheCalendarDoNotChangeTheMonth() {
+        let app = launch()
+        let title = app.staticTexts["calendar.period.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 3))
+        let originalMonth = title.label
+        let picker = app.segmentedControls.firstMatch
+        let clock = app.buttons["clock.in"]
+        XCTAssertTrue(clock.exists)
+        // Summary card, at the clock row and higher up, and the gap between the card and the picker.
+        swipeLeft(below: title, by: clock.frame.midY - title.frame.midY)
+        XCTAssertEqual(title.label, originalMonth)
+        swipeLeft(below: title, by: clock.frame.minY - 60 - title.frame.midY)
+        XCTAssertEqual(title.label, originalMonth)
+        swipeLeft(below: title, by: picker.frame.minY - 6 - title.frame.midY)
+        XCTAssertEqual(title.label, originalMonth)
+        // The same swipe on the calendar does, also on its title row.
+        swipeLeft(below: title, by: 0)
+        XCTAssertNotEqual(title.label, originalMonth)
+    }
+
+    func testTodayReturnsToTheCurrentMonthAfterSeveralSwipes() {
+        let app = launch()
+        let title = app.staticTexts["calendar.period.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 3))
+        let originalMonth = title.label
+        for _ in 0..<3 { swipeLeft(below: title, by: 120) }
+        XCTAssertNotEqual(title.label, originalMonth)
+
+        app.navigationBars.buttons["Today"].tap()
+        XCTAssertEqual(title.label, originalMonth)
+        // Pages that slid away must be gone: one cell for today, and it responds to taps.
+        let today = app.buttons.matching(identifier: calendarDayID(Date()))
+        XCTAssertTrue(today.firstMatch.waitForExistence(timeout: 2))
+        XCTAssertEqual(today.count, 1)
+        today.firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["calendar.day.detail"].waitForExistence(timeout: 2))
+    }
+
+    func testClockButtonSwitchesBetweenClockInAndOut() {
+        let app = launch()
+        let clockIn = app.buttons["clock.in"], clockOut = app.buttons["clock.out"]
+        XCTAssertTrue(clockIn.waitForExistence(timeout: 3))
+        clockIn.tap()
+        XCTAssertTrue(clockOut.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["clock.elapsed"].exists)
+        XCTAssertFalse(clockIn.exists)
+        clockOut.tap()
+        XCTAssertTrue(clockIn.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["clock.elapsed"].waitForNonExistence(timeout: 2))
     }
 
     func testEmptyAndAdjacentMonthDaysOpenDetails() throws {

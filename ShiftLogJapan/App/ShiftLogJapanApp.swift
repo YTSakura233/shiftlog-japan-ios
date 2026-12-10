@@ -105,6 +105,18 @@ enum AppModelContainer {
                     context.insert(Shift(jobID: job.id, scheduledStart: start, scheduledEnd: end))
                 }
             }
+            // Performance checks: a long history, UITEST_HISTORY_DAYS=365 for a shift with a break every other day
+            // of the past year and the next month.
+            if let days = Int(environment["UITEST_HISTORY_DAYS"] ?? ""), let job = try context.fetch(FetchDescriptor<Job>()).first {
+                let today = Calendar.current.startOfDay(for: Date())
+                for offset in stride(from: -days, through: 30, by: 2) where offset != 0 {
+                    let day = Calendar.current.date(byAdding: .day, value: offset, to: today)!
+                    let start = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: day)!
+                    let shift = Shift(jobID: job.id, scheduledStart: start, scheduledEnd: start.addingTimeInterval(6 * 3600))
+                    context.insert(shift)
+                    context.insert(ShiftBreak(shiftID: shift.id, isActual: false, start: start.addingTimeInterval(3 * 3600), end: start.addingTimeInterval(3.5 * 3600)))
+                }
+            }
             try context.save()
         }
         return container

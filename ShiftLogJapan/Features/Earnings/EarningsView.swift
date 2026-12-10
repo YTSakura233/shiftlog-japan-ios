@@ -43,6 +43,7 @@ enum TimeSource: String, CaseIterable, Identifiable {
 struct EarningsView: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var jobs: [Job]
     @Query(sort: \Shift.scheduledStart) private var shifts: [Shift]
     @Query private var breaks: [ShiftBreak]
@@ -63,6 +64,7 @@ struct EarningsView: View {
     @State private var monthlyReportFilename = "ShiftLog-Monthly.pdf"
     @State private var reportMessage: String?
     @State private var isWide = false
+    @Namespace private var rangeSelection
 
     private var currencyCode: String {
         CurrencyCatalog.validated(settings.first?.currencyCode ?? AppConfiguration.defaultCurrencyCode)
@@ -169,6 +171,7 @@ struct EarningsView: View {
                     }.padding()
                 }
             }
+            .appBackdrop()
             .onGeometryChange(for: Bool.self) { $0.size.width >= AdaptiveLayout.wideMinWidth } action: { isWide = $0 }
             .navigationTitle("tab.earnings")
             .toolbar {
@@ -204,16 +207,20 @@ struct EarningsView: View {
         VStack(spacing: 12) {
             rangeSelector
             if range == .custom {
-                DatePicker("range.start", selection: $customStart, displayedComponents: .date)
-                    .onChange(of: customStart) { _, newStart in if customEnd < newStart { customEnd = newStart } }
-                DatePicker("range.end", selection: $customEnd, in: customStart..., displayedComponents: .date)
+                VStack(spacing: 12) {
+                    DateField("range.start", selection: $customStart)
+                        .onChange(of: customStart) { _, newStart in if customEnd < newStart { customEnd = newStart } }
+                    DateField("range.end", selection: $customEnd, in: customStart...Date.distantFuture)
+                }
+                .frostedCard()
             } else {
                 HStack {
-                    Button { move(-1) } label: { Image(systemName: "chevron.left") }
+                    PeriodStepButton(systemImage: "chevron.left") { move(-1) }
                     Spacer()
                     VStack(spacing: 3) {
                         Text(periodHeading.title)
                             .font(.headline)
+                            .rollsDigits(interval.start.timeIntervalSinceReferenceDate)
                             .accessibilityIdentifier("earnings.period.title")
                         if let subtitle = periodHeading.subtitle {
                             Text(subtitle)
@@ -224,15 +231,49 @@ struct EarningsView: View {
                         }
                     }
                     Spacer()
-                    Button { move(1) } label: { Image(systemName: "chevron.right") }
+                    PeriodStepButton(systemImage: "chevron.right") { move(1) }
                 }
-                .buttonStyle(.bordered)
             }
+            sourceAndJob
+        }
+    }
+
+    /// Scheduled or actual hours, with the job filter at the end of the same row.
+    private var sourceAndJob: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
             Picker("earnings.source", selection: $source) {
                 ForEach(TimeSource.allCases) { Text($0.localizedTitle(locale: locale)).tag($0) }
             }.pickerStyle(.segmented)
-            Picker("earnings.job", selection: $selectedJobID) { Text("common.allJobs").tag(nil as UUID?); ForEach(jobs) { Text($0.displayName).tag(Optional($0.id)) } }
-        }.appCard()
+            Menu {
+                Picker("earnings.job", selection: $selectedJobID) {
+                    Text("common.allJobs").tag(nil as UUID?)
+                    ForEach(jobs) { Text($0.displayName).tag(Optional($0.id)) }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(selectedJobName).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
+                }
+                .font(.subheadline)
+                .foregroundStyle(Color.primary)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 42)
+                // A long name is cut rather than squeezing the segments.
+                .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 170)
+                .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
+                .glassControl(in: Capsule())
+            }
+            .accessibilityLabel(Text("earnings.job"))
+            .accessibilityValue(selectedJobName)
+            .accessibilityIdentifier("earnings.job")
+        }
+    }
+
+    private var selectedJobName: String {
+        jobs.first { $0.id == selectedJobID }?.displayName ?? AppLocalization.string("common.allJobs", defaultValue: "All jobs", locale: locale)
     }
 
     /// Day / week / month as a segmented control, and the less common ranges in a "More" menu, so the
@@ -251,7 +292,7 @@ struct EarningsView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity, minHeight: 36)
-                            .background(range == option ? Color.accentColor : .clear, in: Capsule())
+                            .matchedGeometryEffect(id: option, in: rangeSelection)
                             .foregroundStyle(range == option ? .white : .primary)
                             .contentShape(Capsule())
                     }
@@ -260,8 +301,15 @@ struct EarningsView: View {
                     .accessibilityIdentifier("earnings.range.\(option.rawValue)")
                 }
             }
+            // One capsule that moves between the options, as in the system segmented control.
+            .background {
+                if EarningsRange.primary.contains(range) {
+                    Capsule().fill(Color.accentColor)
+                        .matchedGeometryEffect(id: range, in: rangeSelection, isSource: false)
+                }
+            }
             .padding(3)
-            .background(Color.secondary.opacity(0.12), in: Capsule())
+            .glassSurface(in: Capsule())
 
             Menu {
                 ForEach(EarningsRange.more) { option in
@@ -285,11 +333,12 @@ struct EarningsView: View {
                 .font(.subheadline.weight(EarningsRange.more.contains(range) ? .semibold : .regular))
                 .padding(.horizontal, 14)
                 .frame(minHeight: 42)
-                .background(EarningsRange.more.contains(range) ? Color.accentColor : Color.secondary.opacity(0.12), in: Capsule())
                 .foregroundStyle(EarningsRange.more.contains(range) ? .white : .primary)
+                .glassControl(tint: EarningsRange.more.contains(range) ? .accentColor : nil, in: Capsule())
             }
             .accessibilityIdentifier("earnings.range.more")
         }
+        .animation(reduceMotion ? nil : AppMotion.selection, value: range)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("earnings.range")
     }
@@ -313,10 +362,11 @@ struct EarningsView: View {
         return VStack(alignment: .leading, spacing: 12) {
             Text(source == .scheduled ? "earnings.estimated" : "earnings.actualEstimate").font(.caption).foregroundStyle(.secondary)
             Text(money(total)).font(.system(.largeTitle, design: .rounded).bold().monospacedDigit())
+                .rollsDigits(NSDecimalNumber(decimal: total).doubleValue)
             // Side by side when the values fit on one line, stacked at large text sizes.
             ViewThatFits(in: .horizontal) {
-                HStack { earningMetric("earnings.labor", money(labor)); earningMetric("shift.transport", money(transport)); earningMetric("earnings.hours", DurationFormatter.string(minutes: minutes)) }
-                VStack(alignment: .leading, spacing: 8) { earningMetric("earnings.labor", money(labor)); earningMetric("shift.transport", money(transport)); earningMetric("earnings.hours", DurationFormatter.string(minutes: minutes)) }
+                HStack { earningMetric("earnings.labor", money(labor), amount: NSDecimalNumber(decimal: labor).doubleValue); earningMetric("shift.transport", money(transport), amount: NSDecimalNumber(decimal: transport).doubleValue); earningMetric("earnings.hours", DurationFormatter.string(minutes: minutes), amount: Double(minutes)) }
+                VStack(alignment: .leading, spacing: 8) { earningMetric("earnings.labor", money(labor), amount: NSDecimalNumber(decimal: labor).doubleValue); earningMetric("shift.transport", money(transport), amount: NSDecimalNumber(decimal: transport).doubleValue); earningMetric("earnings.hours", DurationFormatter.string(minutes: minutes), amount: Double(minutes)) }
             }
             if (settings.first?.region ?? .japan).hasWeeklyHolidayAllowance, range != .day {
                 weeklyHolidayAllowance(total: total)
@@ -351,8 +401,8 @@ struct EarningsView: View {
         .accessibilityIdentifier("earnings.weeklyAllowance")
     }
 
-    private func earningMetric(_ key: String, _ value: String) -> some View {
-        VStack(alignment: .leading) { Text(LocalizedStringKey(key)).font(.caption2).foregroundStyle(.secondary); Text(value).font(.subheadline.bold().monospacedDigit()) }.frame(maxWidth: .infinity, alignment: .leading)
+    private func earningMetric(_ key: String, _ value: String, amount: Double) -> some View {
+        VStack(alignment: .leading) { Text(LocalizedStringKey(key)).font(.caption2).foregroundStyle(.secondary); Text(value).font(.subheadline.bold().monospacedDigit()).rollsDigits(amount) }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var jobChart: some View {
@@ -538,12 +588,13 @@ struct PaymentEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            GlassForm {
                 if !issues.isEmpty { Section { FormErrorSummary(issues: issues) } }
                 Picker("shift.job", selection: $jobID) { Text("common.choose").tag(nil as UUID?); ForEach(jobs) { Text($0.displayName).tag(Optional($0.id)) } }
+                .glassButton()
                 if let issue = issues.first(where: { $0.fieldID == "payment.field.job" }) { InlineFieldError(message: issue.message) }
-                DatePicker("range.start", selection: $start, displayedComponents: .date)
-                DatePicker("range.end", selection: $end, in: start..., displayedComponents: .date)
+                DateField("range.start", selection: $start)
+                DateField("range.end", selection: $end, in: start...Date.distantFuture)
                 Section {
                     PhotosPicker(selection: $payslipPhoto, matching: .images) {
                         Label("payslip.scan", systemImage: "doc.text.viewfinder")
@@ -588,8 +639,8 @@ struct PaymentEditorView: View {
                 }
                 MoneyField("payment.received", amount: $received, currencyCode: currencyCode, accessibilityID: "payment.received")
                     .id("received.\(formRevision)")
-                DatePicker("payment.receivedDate", selection: $receivedDate, displayedComponents: .date)
-                TextField("shift.notes", text: $notes, axis: .vertical)
+                DateField("payment.receivedDate", selection: $receivedDate)
+                TextField("shift.notes", text: $notes, axis: .vertical).glassField()
                 LabeledContent("payment.estimated", value: money(estimatedLabor + estimatedTransport))
                 LabeledContent("payment.includedShifts", value: "\(includedShifts.count)")
                 if gross > 0, received > 0 { LabeledContent("payment.difference", value: money(received - (gross - totalDeductions))) }

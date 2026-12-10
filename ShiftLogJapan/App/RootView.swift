@@ -28,6 +28,7 @@ struct RootView: View {
         }
         .background(Color(hex: "18385B").ignoresSafeArea())
         .tint(Color("AccentColor"))
+        .toggleStyle(GlassToggleStyle())
         .environment(\.locale, appLocale)
         .environment(\.appRegion, settings.first?.region ?? .japan)
         .task {

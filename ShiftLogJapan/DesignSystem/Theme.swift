@@ -22,22 +22,6 @@ extension Color {
     }
 }
 
-struct CardModifier: ViewModifier {
-    /// On a grouped background (next to a grouped List) the card uses the list rows' colour so the two match.
-    var onGroupedBackground = false
-
-    func body(content: Content) -> some View {
-        content.padding(16).background(
-            onGroupedBackground ? AnyShapeStyle(Color(.secondarySystemGroupedBackground)) : AnyShapeStyle(.background.secondary),
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-        )
-    }
-}
-
-extension View {
-    func appCard(onGroupedBackground: Bool = false) -> some View { modifier(CardModifier(onGroupedBackground: onGroupedBackground)) }
-}
-
 /// Width from which screens switch to two columns (iPhone Duo inner screen, landscape on larger
 /// phones, wide split-screen windows). Decided by the space a view gets, never the device model.
 enum AdaptiveLayout {

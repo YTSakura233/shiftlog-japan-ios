@@ -55,17 +55,19 @@ struct DocumentLibraryView: View {
     }
 
     private var content: some View {
-        List {
+        GlassList {
             Section("document.add") {
                 Picker("shift.job", selection: $selectedJobID) {
                     Text("common.choose").tag(nil as UUID?)
                     ForEach(jobs) { Text($0.displayName).tag(Optional($0.id)) }
                 }
+                .glassButton()
                 Picker("document.type", selection: $selectedType) {
                     ForEach(EmploymentDocumentType.allCases) { type in
                         Text(type.localizedTitle(locale: locale)).tag(type)
                     }
                 }
+                .glassButton()
                 PhotosPicker(selection: $selectedPhoto, matching: .images) {
                     Label("document.add.photo", systemImage: "camera")
                 }
@@ -123,7 +125,7 @@ private struct DocumentDetailView: View {
     }
 
     var body: some View {
-        Form {
+        GlassForm {
             Section("document.file") {
                 LabeledContent("document.name", value: document.originalFileName)
                 LabeledContent("document.size", value: ByteCountFormatter.string(fromByteCount: document.fileSize, countStyle: .file))
@@ -140,7 +142,7 @@ private struct DocumentDetailView: View {
                 }
                 .disabled(recognizing)
                 Text("document.ocr.disclaimer").font(.caption).foregroundStyle(.secondary)
-                TextEditor(text: $recognizedText).frame(minHeight: 180)
+                TextEditor(text: $recognizedText).scrollContentBackground(.hidden).frame(minHeight: 180).glassField()
                 Button("common.save") {
                     document.recognizedText = recognizedText
                     document.updatedAt = Date()
@@ -194,8 +196,9 @@ struct SensitiveAccessGate: View {
         } description: {
             Text(message ?? AppLocalization.string("privacy.locked.description"))
         } actions: {
-            Button("privacy.unlock") { authenticate() }.buttonStyle(.borderedProminent).disabled(authenticating)
+            Button("privacy.unlock") { authenticate() }.glassButton(prominent: true).controlSize(.large).disabled(authenticating)
         }
+        .appBackdrop()
     }
 
     private func authenticate() {

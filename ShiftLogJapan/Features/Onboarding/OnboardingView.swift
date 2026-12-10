@@ -61,20 +61,22 @@ struct OnboardingView: View {
                     if step < Self.lastStep { step += 1 } else { finish() }
                 }
                 .accessibilityIdentifier("onboarding.continue")
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .glassButton(prominent: true).controlSize(.large)
                 if step == 0 {
                     // New phone or reinstall: start from an exported backup instead of the questions.
                     Button { importingBackup = true } label: {
                         Label("onboarding.restore", systemImage: "square.and.arrow.down")
                             .multilineTextAlignment(.center)
-                            .frame(minHeight: 44)
+                            .frame(minHeight: 30)
                     }
-                    .buttonStyle(.borderless)
+                    .glassButton()
                     .accessibilityHint(Text("onboarding.restore.hint"))
                     .accessibilityIdentifier("onboarding.restore")
                 }
             }
-            .padding(.vertical, 24).navigationTitle("app.name").navigationBarTitleDisplayMode(.inline)
+            .padding(.vertical, 24)
+            .appBackdrop()
+            .navigationTitle("app.name").navigationBarTitleDisplayMode(.inline)
             .numericKeyboardDoneButton { wageFieldFocused = false; formatWageIfValid() }
             .fileImporter(isPresented: $importingBackup, allowedContentTypes: [.json]) { result in
                 restoreBackup(result)
@@ -96,33 +98,12 @@ struct OnboardingView: View {
                 .accessibilityIdentifier("onboarding.language.title")
             VStack(spacing: 10) {
                 ForEach(AppLanguage.allCases) { language in
-                    Button {
-                        localeCode = language.rawValue
-                    } label: {
-                        HStack {
-                            Text(language.nativeName)
-                                .font(.body.weight(.medium))
-                            Spacer()
-                            if localeCode == language.rawValue {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(.tint)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 50)
-                        .background(
-                            localeCode == language.rawValue
-                                ? Color.accentColor.opacity(0.12)
-                                : Color.secondary.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        )
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(localeCode == language.rawValue ? Color.accentColor.opacity(0.45) : .clear)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(localeCode == language.rawValue ? .isSelected : [])
+                    choiceRow(
+                        Text(verbatim: language.nativeName),
+                        detail: nil,
+                        isSelected: localeCode == language.rawValue,
+                        identifier: "onboarding.language.\(language.rawValue)"
+                    ) { localeCode = language.rawValue }
                 }
             }
             Text("onboarding.language.note").foregroundStyle(.secondary)
@@ -199,12 +180,15 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 16) {
             Image(systemName: "gauge.with.dots.needle.67percent").font(.system(size: 52)).foregroundStyle(.orange)
             Text("onboarding.rule.title").font(.largeTitle.bold())
-            Toggle("settings.limit.enabled", isOn: $limitEnabled)
-            if limitEnabled {
-                DurationField("settings.weekly.limit", minutes: $weeklyLimitMinutes, in: 60...4_800)
-                    .accessibilityIdentifier("onboarding.weeklyLimit")
-                Toggle("settings.rolling", isOn: $rollingCheck)
+            VStack(alignment: .leading, spacing: 16) {
+                Toggle("settings.limit.enabled", isOn: $limitEnabled)
+                if limitEnabled {
+                    DurationField("settings.weekly.limit", minutes: $weeklyLimitMinutes, in: 60...4_800)
+                        .accessibilityIdentifier("onboarding.weeklyLimit")
+                    Toggle("settings.rolling", isOn: $rollingCheck)
+                }
             }
+            .frostedCard()
             Text(region.text("disclaimer.full")).font(.footnote).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -216,7 +200,7 @@ struct OnboardingView: View {
             Text("onboarding.job.title").font(.largeTitle.bold())
             TextField("job.name", text: $jobName)
                 .accessibilityIdentifier("onboarding.job.name")
-                .textFieldStyle(.roundedBorder)
+                .glassField()
                 .onChange(of: jobName) { _, _ in clearResolvedIssues() }
             if let issue = issues.first(where: { $0.fieldID == "job.field.name" }) { InlineFieldError(message: issue.message) }
             HStack {
@@ -224,7 +208,7 @@ struct OnboardingView: View {
                     .keyboardType(CurrencyFormatter.fractionDigits(code: region.defaultCurrencyCode) > 0 ? .decimalPad : .numberPad)
                     .focused($wageFieldFocused)
                     .multilineTextAlignment(.trailing)
-                    .textFieldStyle(.roundedBorder)
+                    .glassField()
                     .onChange(of: hourlyText) { _, _ in clearResolvedIssues() }
                 Text(String(format: AppLocalization.string("job.hourly.unit.format", defaultValue: "%@/hour", locale: selectedLocale), region.defaultCurrencyCode))
                     .foregroundStyle(.secondary)
@@ -336,17 +320,11 @@ struct OnboardingView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .frame(minHeight: 50)
-            .background(
-                isSelected
-                    ? Color.accentColor.opacity(0.12)
-                    : Color.secondary.opacity(0.08),
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(isSelected ? Color.accentColor.opacity(0.45) : .clear)
-            }
             .contentShape(Rectangle())
+            .glassControl(
+                tint: isSelected ? Color.accentColor.opacity(0.18) : nil,
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+            )
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

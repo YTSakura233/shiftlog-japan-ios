@@ -107,7 +107,7 @@ struct HourMinuteWheel: UIViewRepresentable {
 
 // MARK: - Shared chip
 
-/// The tappable value capsule used by the time fields, styled like the system compact date picker.
+/// The tappable glass capsule that shows the value of a date, time or duration.
 private struct InputValueChip: View {
     let text: String
     let isActive: Bool
@@ -115,11 +115,14 @@ private struct InputValueChip: View {
     var body: some View {
         Text(text)
             .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .foregroundStyle(isActive ? Color.accentColor : Color.primary)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
             .contentTransition(.numericText())
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .frame(minHeight: 34)
+            .glassControl(in: Capsule())
     }
 }
 
@@ -157,9 +160,68 @@ struct TimeOfDayField: View {
             if isExpanded {
                 HourMinuteWheel(hour: $hour, minute: $minute, hourRange: 0...23, style: .timeOfDay, locale: locale)
                     .frame(height: 180)
+                    .glassSurface(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .padding(.top, 10)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+    }
+}
+
+// MARK: - Date
+
+/// A date as a glass capsule that opens the system calendar in a popover, as the compact date picker
+/// does. That picker draws its own grey capsule, which can't be changed.
+private struct DateChip: View {
+    let title: LocalizedStringKey
+    @Binding var selection: Date
+    var range: ClosedRange<Date> = Date.distantPast...Date.distantFuture
+    @Environment(\.locale) private var locale
+    @State private var isPresented = false
+
+    private var text: String { selection.formatted(.dateTime.year().month().day().locale(locale)) }
+
+    var body: some View {
+        Button { isPresented = true } label: { InputValueChip(text: text, isActive: isPresented) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(title))
+            .accessibilityValue(text)
+            .accessibilityIdentifier("date.chip")
+            .popover(isPresented: $isPresented) {
+                DatePicker(selection: $selection, in: range, displayedComponents: .date) { Text(title) }
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+                    .frame(width: 320)
+                    .padding(12)
+                    // Seven columns can't grow with the largest text sizes.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .presentationCompactAdaptation(.popover)
+            }
+    }
+}
+
+/// A row that picks a date without a time.
+struct DateField: View {
+    let title: LocalizedStringKey
+    @Binding var selection: Date
+    let range: ClosedRange<Date>
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    init(_ title: LocalizedStringKey, selection: Binding<Date>, in range: ClosedRange<Date> = Date.distantPast...Date.distantFuture) {
+        self.title = title
+        _selection = selection
+        self.range = range
+    }
+
+    var body: some View {
+        let row = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        row {
+            Text(title).frame(maxWidth: .infinity, alignment: .leading)
+            DateChip(title: title, selection: $selection, range: range).layoutPriority(1)
+        }
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -202,11 +264,7 @@ struct DateTimeField: View {
                 Text(title)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if showsDate {
-                    DatePicker(selection: dateBinding, in: dateRange, displayedComponents: .date) { Text(title) }
-                        .labelsHidden()
-                        .fixedSize()
-                        // The compact date button can't wrap; past this size it is wider than the screen.
-                        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    DateChip(title: title, selection: dateBinding, range: dateRange).layoutPriority(1)
                 }
                 Button {
                     withAnimation(.snappy) { isExpanded.toggle() }
@@ -222,6 +280,8 @@ struct DateTimeField: View {
             if isExpanded {
                 HourMinuteWheel(hour: hourBinding, minute: minuteBinding, hourRange: 0...23, style: .timeOfDay, locale: locale)
                     .frame(height: 180)
+                    .glassSurface(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .padding(.top, 10)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
@@ -304,6 +364,8 @@ struct DurationField: View {
                     locale: locale
                 )
                 .frame(height: 180)
+                .glassSurface(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .padding(.top, 10)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
@@ -352,6 +414,7 @@ struct IntegerField: View {
                         .frame(minWidth: 44, maxWidth: 120)
                     if let unit { Text(unit).foregroundStyle(.secondary) }
                 }
+                .glassValueField()
             } label: {
                 Text(title)
             }
@@ -436,6 +499,7 @@ struct MoneyField: View {
                         Text(CurrencyCatalog.symbol(for: currencyCode, locale: locale)).foregroundStyle(.secondary)
                     }
                 }
+                .glassValueField()
             } label: {
                 Text(title)
             }

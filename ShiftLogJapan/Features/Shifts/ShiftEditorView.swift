@@ -247,7 +247,7 @@ struct ShiftEditorView: View {
     }
 
     private func editorForm(proxy: ScrollViewProxy) -> some View {
-        Form {
+        GlassForm {
             errorContent(proxy: proxy)
             if jobs.isEmpty {
                 ContentUnavailableView("job.empty", systemImage: "briefcase", description: Text("job.empty.description"))
@@ -260,7 +260,7 @@ struct ShiftEditorView: View {
                 MoneyField("shift.deduction", amount: $deductionAmount, currencyCode: currencyCode, maximum: 10_000_000, accessibilityID: "shift.money.deduction")
             }
             Section("shift.notes") {
-                TextField("shift.notes.placeholder", text: $notes, axis: .vertical).lineLimit(2...6)
+                TextField("shift.notes.placeholder", text: $notes, axis: .vertical).lineLimit(2...6).glassField()
             }
             if shift != nil {
                 Section {
@@ -301,6 +301,7 @@ struct ShiftEditorView: View {
                 Text("common.choose").tag(nil as UUID?)
                 ForEach(jobs.filter(\.isActive)) { Text($0.displayName).tag(Optional($0.id)) }
             }
+            .glassButton()
             .accessibilityIdentifier(FieldID.job)
             if let issue = issue(for: FieldID.job) { InlineFieldError(message: issue.message) }
             // A new shift is always planned; the status only matters once it exists.
@@ -308,6 +309,7 @@ struct ShiftEditorView: View {
                 Picker("shift.status", selection: $status) {
                     ForEach(ShiftStatus.allCases) { Text($0.localizedTitle(locale: locale)).tag($0) }
                 }
+                .glassButton()
                 .accessibilityIdentifier("shift.status")
             }
             DateTimeField("shift.start", selection: linkedStart)
@@ -338,13 +340,13 @@ struct ShiftEditorView: View {
                         Text(rule.titleKey).tag(rule)
                     }
                 }
+                .glassButton()
                 .accessibilityIdentifier("shift.repeat")
                 if repeatRule != .none {
-                    DatePicker(
+                    DateField(
                         "shift.repeat.until",
                         selection: $repeatUntil,
-                        in: start...(Calendar.current.date(byAdding: .year, value: 1, to: start) ?? start),
-                        displayedComponents: .date
+                        in: start...(Calendar.current.date(byAdding: .year, value: 1, to: start) ?? start)
                     )
                     .accessibilityIdentifier("shift.repeat.until")
                     Text(repeatLabel)
@@ -371,6 +373,8 @@ struct ShiftEditorView: View {
                     HStack(alignment: .firstTextBaseline) {
                         Label(DurationFormatter.string(minutes: preview.effectiveMinutes), systemImage: "clock")
                             .font(.headline.monospacedDigit())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                             .accessibilityLabel(Text("earnings.hours"))
                             .accessibilityValue(DurationFormatter.string(minutes: preview.effectiveMinutes))
                         Spacer()
@@ -392,10 +396,12 @@ struct ShiftEditorView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.vertical, 10)
+            .padding(.vertical, 12)
             .frame(maxWidth: .infinity)
-            .background(.bar)
-            .overlay(alignment: .top) { Divider() }
+            // Floats above the form, which scrolls behind it.
+            .glassSurface(in: RoundedRectangle(cornerRadius: GlassMetrics.cardRadius, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("shift.estimate")
         }

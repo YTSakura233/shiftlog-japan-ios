@@ -9,7 +9,7 @@ struct CredentialRemindersView: View {
     @State private var showingNew = false
 
     var body: some View {
-        List {
+        GlassList {
             if reminders.isEmpty {
                 ContentUnavailableView("credential.empty", systemImage: "calendar.badge.exclamationmark", description: Text("credential.empty.description"))
             }
@@ -72,11 +72,12 @@ private struct CredentialReminderEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            GlassForm {
                 Picker("credential.type", selection: $type) {
                     ForEach(typeChoices) { type in Text(type.localizedTitle(locale: locale)).tag(type) }
                 }
-                DatePicker("credential.date", selection: $dueDate, displayedComponents: .date)
+                .glassButton()
+                DateField("credential.date", selection: $dueDate)
                 Toggle("credential.enabled", isOn: $enabled)
                 Section("credential.remindBefore") {
                     ForEach([90, 60, 30, 14, 7], id: \.self) { days in
@@ -86,7 +87,7 @@ private struct CredentialReminderEditor: View {
                         ))
                     }
                 }
-                Section("shift.notes") { TextField("shift.notes.placeholder", text: $notes, axis: .vertical) }
+                Section("shift.notes") { TextField("shift.notes.placeholder", text: $notes, axis: .vertical).glassField() }
                 Text("credential.privacy").font(.caption).foregroundStyle(.secondary)
             }
             .onAppear {

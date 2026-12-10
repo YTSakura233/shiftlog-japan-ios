@@ -47,13 +47,14 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            GlassForm {
                 Section("settings.rules") {
                     Picker("settings.region", selection: regionBinding) {
                         ForEach(AppRegion.allCases) { region in
                             Text(verbatim: region.localizedName(locale: locale)).tag(region)
                         }
                     }
+                    .glassButton()
                     .accessibilityIdentifier("settings.region")
                     Text("settings.region.note").font(.caption).foregroundStyle(.secondary)
                     // Drives the calendar rows, the weekly hours on the home screen and widget,
@@ -63,6 +64,7 @@ struct SettingsView: View {
                             Text(weekdayName(day)).tag(day)
                         }
                     }
+                    .glassButton()
                     .accessibilityIdentifier("settings.weekStart")
                     Toggle("settings.limit.enabled", isOn: binding(\.workLimitEnabled, default: true))
                     if settings?.workLimitEnabled == true {
@@ -82,6 +84,7 @@ struct SettingsView: View {
                             Text(language.nativeName).tag(language.rawValue)
                         }
                     }
+                    .glassButton()
                     NavigationLink {
                         CurrencySelectionView(selection: binding(\.currencyCode, default: AppConfiguration.defaultCurrencyCode))
                     } label: {
@@ -331,7 +334,7 @@ private struct CurrencySelectionView: View {
     }
 
     var body: some View {
-        List(visibleCodes, id: \.self) { code in
+        GlassList { ForEach(visibleCodes, id: \.self) { code in
             Button {
                 selection = code
                 dismiss()
@@ -354,7 +357,7 @@ private struct CurrencySelectionView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("settings.currency.\(code)")
-        }
+        } }
         .navigationTitle("settings.currency")
         .searchable(text: $searchText, prompt: "settings.currency.search")
     }

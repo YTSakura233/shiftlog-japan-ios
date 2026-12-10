@@ -126,18 +126,18 @@ struct IncomeWallView: View {
     var body: some View {
         let inputs = incomeWallInputs(year: year, jobs: jobs, shifts: shifts, breaks: breaks, rates: rates, rules: rules, settings: settings.first, locale: locale)
         let status = inputs.status
-        List {
+        GlassList {
             Section {
                 HStack {
-                    Button { year -= 1 } label: { Image(systemName: "chevron.left") }
+                    PeriodStepButton(systemImage: "chevron.left") { year -= 1 }
                         .accessibilityLabel("common.previous")
                     Spacer()
                     Text(verbatim: String(year)).font(.title3.bold().monospacedDigit())
                     Spacer()
-                    Button { year += 1 } label: { Image(systemName: "chevron.right") }
+                    PeriodStepButton(systemImage: "chevron.right") { year += 1 }
                         .accessibilityLabel("common.next")
                 }
-                .buttonStyle(.borderless)
+                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                 LabeledContent("wall.toDate", value: money(status.taxableToDate))
                 LabeledContent("wall.scheduled", value: money(status.taxableScheduled))
                 LabeledContent("wall.projected", value: money(status.taxableProjected))
